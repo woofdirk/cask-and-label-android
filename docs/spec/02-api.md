@@ -198,9 +198,9 @@ making it private again reaches the server, as iOS does today). `scoreHalfSteps`
 | Call | Body | Answer | Rights, limits, errors |
 |---|---|---|---|
 | `GET /premium` | | `200 {premium}` | |
-| `POST /premium/trial` | | `200 {premium}` | `P-5`: once per account. `409 trial_used`, `409 already_premium` |
-| `POST /premium/apple` | `{signedTransaction}` | `200 {premium}` | iOS, after a purchase or "Herstel aankopen", and when the app starts with an active subscription. The server checks the StoreKit 2 JWS (Apple's certificate chain), the app ID and the product. It binds the original transaction to this account: StoreKit's `appAccountToken` is set to the user ID at purchase (🔜 iOS change). One subscription serves one account at a time; `409 claimed_by_other_account`. 10/min |
-| `POST /premium/google` | `{purchaseToken, productId}` | `200 {premium}` | Android, the same. The server asks Google (Play Developer API, `subscriptionsv2.get`) and binds it to the account (`obfuscatedAccountId` = user ID at purchase). Same errors. 10/min |
+| `POST /premium/trial` | `{startedAt?}` | `200 {premium}` | `P-5`: once per account. `startedAt`: a trial begun on the phone before signing in keeps its end (at most 30 days back; a time in the future counts as now). `409 trial_used`, `409 already_premium`, `422 invalid_field`. Needs a confirmed address. 10/min |
+| `POST /premium/apple` | `{signedTransaction}` | `200 {premium}` | iOS, after a purchase or "Herstel aankopen", and when the app starts with an active subscription. The server checks the StoreKit 2 JWS (Apple's certificate chain), the app ID and the product. It binds the original transaction to this account: StoreKit's `appAccountToken` is set to the user ID at purchase (🔜 iOS change). One subscription serves one account at a time: the account in `appAccountToken` wins; a purchase without it goes to the first account that brings it. Sandbox transactions (TestFlight, App Review) count too. `409 claimed_by_other_account`, `422 purchase_invalid`. 10/min |
+| `POST /premium/google` | `{purchaseToken, productId}` | `200 {premium}` | Android, the same moments. The server asks Google (Play Developer API, `subscriptionsv2.get`, with a service account) and binds it to the account (`obfuscatedAccountId` = user ID at purchase). It also **acknowledges** the purchase, so the app doesn't have to (Google refunds it otherwise after 3 days). On hold or paused counts as no Premium. Same errors, and `503 store_unavailable` when Google doesn't answer (try again later). 10/min |
 | `POST /scan` | JPEG (the label), header `X-Content-SHA256` | `200 {result}` | `P-4`: `403 premium_required`; `429 scan_limit` (30 per day per account, `Retry-After` until midnight Europe/Brussels). At most 5 MB. Timeout 30 s → `504 scan_timeout` (doesn't count). 10/min |
 
 **premium:**
@@ -213,10 +213,13 @@ making it private again reaches the server, as iOS does today). `scoreHalfSteps`
   "aiScansLeftToday": 30
 }
 ```
-- The server remembers each subscription's end date and asks Apple or Google again only after it (minimal version,
-  plan 2c). Without Premium the AI scan is off, and the apps keep using the free scan on the phone.
+- ✅ **Built in the core (30 Nov), minimal version (plan 2c):** the server remembers each subscription's end date. It
+  doesn't ask Apple or Google again by itself yet: a renewal becomes known when the app sends the renewed transaction
+  or purchase, which **both apps do when they start** (iOS: `Transaction.currentEntitlements` and
+  `Transaction.updates`; Android: `queryPurchasesAsync`). An older transaction sent late never shortens the end date.
+  Without Premium the AI scan is off, and the apps keep using the free scan on the phone.
 - 🔜 **Later (plan 2d):** Apple's App Store Server Notifications and Google's Real-time Developer Notifications, so the
-  server knows about a cancellation or refund before the end date.
+  server knows about a renewal, cancellation or refund without the app.
 - Insights' Premium parts (`P-6`) stay a check in the app.
 - Product IDs: Apple `be.webweaver.apps.caskandlabel.ios.premium.monthly` and `….yearly` (`CaskCore.Premium`); Google:
   🔜 to be made in Play Console. Both lists are in the server's config.
@@ -261,6 +264,8 @@ nightly backups) run from the host's crontab as `php spark …` commands, not ov
 | `invalid_code` | 404 | invite code unknown, revoked or expired |
 | `id_taken` | 409 | ID belongs to someone else's row |
 | `already_chosen`, `trial_used`, `already_premium`, `claimed_by_other_account` | 409 | see sections 4 and 8 |
+| `purchase_invalid` | 422 | the store transaction or purchase token couldn't be confirmed |
+| `store_unavailable` | 503 | Google Play didn't answer; try again later |
 | `gone`, `reset_required` | 410 | deleted; or the changes cursor is too old |
 | `file_too_large` | 413 | more than 5 MB |
 | `invalid_field` | 422 | with `fields` |
