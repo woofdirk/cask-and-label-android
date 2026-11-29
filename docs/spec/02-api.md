@@ -48,7 +48,7 @@ Three ways in; each gives the same kind of session.
 | Call | Body | Answer | Limits and errors |
 |---|---|---|---|
 | `POST /auth/apple` | `{identityToken, nonce, deviceName?}` (the name goes in `PUT /me/profile`) | `200 {user, token, expiresAt, isNew}` | 10/min per IP. The server checks the identity token against Apple's public keys (issuer, audience = the iOS app ID, expiry, nonce). The account is found by Apple's user ID (`sub`), which stays the same after the move from Supabase. Never linked to an email account by its address. `401 sign_in_failed` (✅ built in the core, 29 Nov) |
-| `POST /auth/google` | `{idToken}` | same | 10/min per IP. Checked against Google's public keys, audience = our OAuth client IDs (Android, later iOS). Found by Google's `sub`. `401 sign_in_failed` |
+| `POST /auth/google` | `{idToken, nonce, deviceName?}` | same | 10/min per IP. Checked against Google's public keys. Audience = the **web** client id: Android's Credential Manager puts the `serverClientId` there, not the Android client id (later also the iOS client id). The `nonce` the app gave Google must come back in the token, as is (Apple hashes it; Google doesn't). Found by Google's `sub`, never linked by email. `401 sign_in_failed` (✅ built in the core, 29 Nov) |
 | `POST /auth/register` | `{email, password, deviceName?}` | `201 {user, token, expiresAt}` and a confirmation code by mail | as WoofPilot: 5/min; `422` invalid or taken email, password shorter than 10 or a common one |
 | `POST /auth/login` | `{email, password, deviceName?}` | `200 {user, token, expiresAt}` | as WoofPilot: 10/min, lock after 5 failures, the same answer for an unknown email |
 | `POST /auth/verify/send`, `POST /auth/verify` | `{code}` | as WoofPilot | as WoofPilot |
