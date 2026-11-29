@@ -7,6 +7,11 @@ Dropbox `Woofpilot/other-business-ideas/Cask-and-Label/spec-voor-dirk.md`, secti
 
 Package / application id: `be.webweaver.apps.caskandlabel`. Min SDK 26, target 37. Dutch is the default language.
 
+**Moving off Supabase (decided 28–29 Nov 2026):** the app moves to our own PHP/MySQL API at
+`https://cask-and-label-api.webweaver.be/v1`. The server code will live in `server/` of this repo and its specs in
+[`docs/spec/`](docs/spec/README.md) (source of truth; copied to Dropbox with `scripts/sync-spec-to-dropbox.sh`).
+Plan: Dropbox `Woofpilot/decisions/2026-11-28-webweaver-api-plan.md`. No new Supabase code in the app.
+
 ## Setup
 
 1. `local.properties` (git-ignored) needs the **publishable key** (starts with `sb_publishable_`), from Erik
@@ -21,6 +26,7 @@ Package / application id: `be.webweaver.apps.caskandlabel`. Min SDK 26, target 3
    `./gradlew testDebugUnitTest`. Gradle needs a full JDK; the system Java 21 on this machine is a JRE only, so
    use Android Studio's JDK or the one Gradle downloaded:
    `JAVA_HOME=~/.gradle/jdks/eclipse_adoptium-25-amd64-linux.2 ./gradlew assembleDebug`.
+3. Deploy: `cd ~/AndroidStudioProjects/cask-and-label-android && JAVA_HOME=~/.gradle/jdks/eclipse_adoptium-25-amd64-linux.2 ./gradlew installDebug`
 
 ## What is in it (0.1)
 
