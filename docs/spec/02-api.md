@@ -119,7 +119,7 @@ made (`G-6`).
 | `DELETE /bottles/{id}` | | `200 {result: "deleted" | "keptForOthers"}`, or `204` | My tastings of it go first, then the bottle if `R-BOT-5` allows, else `keptForOthers` (it stays for others' tastings, without me). `204` if missing or unreadable |
 | `PUT /bottles/{id}/holders/me` | | `204` | "Zet op mijn lijst" for someone else's bottle (`R-HOL-2`) |
 | `DELETE /bottles/{id}/holders/me` | | `204` | Off my list (`R-HOL-3`) |
-| `PUT /bottles/{id}/label/file` | JPEG | `204` | `R-FIL-2`, `R-FIL-3`. Header `X-Content-SHA256` must match the body and the bottle's `labelPhoto.sha256` (`422 hash_mismatch`). `413 photo_too_large`. 30/min |
+| `PUT /bottles/{id}/label/file` | JPEG | `204` | `R-FIL-2`, `R-FIL-3`. Header `X-Content-SHA256` must match the body and the bottle's `labelPhoto.sha256` (`422 hash_mismatch`). `413 file_too_large`. 30/min |
 | `PUT /bottles/{id}/photos/{photoId}/file` | JPEG | `204` | same, for a back or box photo listed in `photos` |
 
 **bottle**, in answers:
@@ -188,7 +188,8 @@ making it private again reaches the server, as iOS does today). `scoreHalfSteps`
 - URLs in answers are **signed links** to `GET /files/{fileId}?exp=…&sig=…`, valid 1 hour (`R-FIL-1`). The signature
   (HMAC with a server secret) covers the file and the expiry. No bearer token is needed, so image loaders on both
   platforms can use the URL as is. After `exp`: `403 link_expired`, and the app asks again for the bottle or the
-  snapshot (`03-sync.md` §8).
+  snapshot (`03-sync.md` §8). A wrong signature or a deleted file answers `404 not_found`. 600 per minute per address.
+  ✅ Built in the core (29 Nov): `FileStore`, `FileUpload`, `GET /files/{id}`.
 - Answers carry `Cache-Control: private, max-age=3600`. The apps cache by `sha256` anyway.
 - Files are stored outside the web folder, per bottle, under names the server picks (`R-FIL-2`, gap `G-4`).
 
@@ -261,9 +262,9 @@ nightly backups) run from the host's crontab as `php spark …` commands, not ov
 | `id_taken` | 409 | ID belongs to someone else's row |
 | `already_chosen`, `trial_used`, `already_premium`, `claimed_by_other_account` | 409 | see sections 4 and 8 |
 | `gone`, `reset_required` | 410 | deleted; or the changes cursor is too old |
-| `photo_too_large` | 413 | more than 5 MB |
+| `file_too_large` | 413 | more than 5 MB |
 | `invalid_field` | 422 | with `fields` |
-| `bottle_unknown`, `hash_mismatch` | 422 | see sections 5 and 6 |
+| `bottle_unknown`, `hash_mismatch`, `invalid_file` | 422 | see sections 5 and 6; `invalid_file`: not a JPEG (checked by its content) |
 | `rate_limited`, `scan_limit` | 429 | with `Retry-After` |
 | `scan_timeout` | 504 | the AI scan took too long; try again |
 | `server_error` | 500 | logged with an ID that the message shows, for support |
