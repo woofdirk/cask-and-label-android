@@ -33,8 +33,9 @@ iOS already does with Supabase, and stay the same.
   ignored. The server fills them in from the signed-in account (`R-BOT-2`, `R-TAS-2`).
 - Every synced row has:
   - `updated_at` from the server, in microseconds, set on every change;
-  - `edited_at` from the phone: when the change was made on the phone (section 4);
-  - `deleted_at`: set when the row is deleted (section 7).
+  - `edited_at` from the phone: when the change was made on the phone (section 4).
+
+  A deleted row is really removed; a small delete marker takes its place (section 7).
 
 ## 3. Up: the queue
 
@@ -165,9 +166,15 @@ my tastings, in pages. The phone **only adds what's missing; what's on the phone
 Photo files come with signed URLs (section 8).
 
 🔜 **From your other devices** (✅ decided): `GET /me/changes?since=<cursor>` gives my own rows that changed after the cursor,
-deleted ones included (as `{id, deleted: true}`), and a new cursor. These rows are all mine, so nothing leaks.
-- The cursor is the server's `updated_at`, with a **2-second overlap**: the phone gets a few rows twice, and applying
-  a row twice changes nothing. That way no row is missed when two writes land close together.
+deleted ones included (as `{type, id, deleted: true}`), and a new cursor, in pages (`more: true` → ask again with the
+new cursor). These rows are all mine, so nothing leaks. (✅ built in the core, 30 Nov: `SyncTable`, `ChangeFeed`.)
+- **The cursor is exact:** the server's `updated_at` and the ID of the last row handed out. Nothing comes twice, and
+  every page moves on.
+- **Only changes at least 2 seconds old are handed out** (`settleSeconds`). A write that commits a moment after a
+  later one can then never be skipped. Your other device sees an edit at the earliest 2 seconds after it was stored.
+  This replaces the first idea, "the cursor with a 2-second overlap": with pages, an overlap could hand out the same
+  page forever when more than one page of rows was stored within 2 seconds, for example after "Bewaar op mijn
+  account".
 - On the phone: a server row wins when its `edited_at` is newer than the phone's copy, **except while a change for
   that row is still in the queue**. Then the phone waits until it's sent, and section 4 decides.
 - A cursor older than the delete markers' retention (section 7) → `410 reset_required` → the phone does a restore.
@@ -177,10 +184,11 @@ deleted ones included (as `{id, deleted: true}`), and a new cursor. These rows a
 
 ## 7. Deleting, and what the server keeps
 
-- A deleted bottle, tasting or photo becomes a **delete marker**: the server keeps only the ID, the owner, `deleted_at`
-  and `updated_at`. Everything else is removed right away (GDPR), files included.
-- Markers are kept **180 days**, then removed by a nightly cron job. They're only there so your other devices learn
-  about the delete (section 6).
+- A deleted bottle, tasting or photo is **removed from its table right away** (GDPR), files included. In its place
+  a **delete marker** goes into one shared table (`sync_tombstones`): only the type, the ID, the owner and the time.
+- Markers are kept **180 days** (`tombstoneDays`), then removed by the nightly `php spark webweaver:cleanup`. They're
+  only there so your other devices learn about the delete (section 6).
+- A save of a deleted ID answers `410 gone`: a delete is final (section 4).
 - Deleting your account (`A-ACC-1`) removes everything, markers included.
 - What others share disappears for you through the snapshots (section 5), without markers.
 
@@ -228,7 +236,8 @@ Server, per rule above:
 - photo upload asked only when missing or changed, and a wrong `sha256` refused;
 - a snapshot holds only readable rows, with `304` on the same `etag`;
 - leaving a group removes it from `GET /groups`;
-- the `/me/changes` overlap, and `reset_required` after the retention;
+- `/me/changes` in pages: nothing twice, nothing skipped, fresh changes only after 2 seconds, and `reset_required`
+  after the retention;
 - markers removed after 180 days and on account deletion.
 
 Apps: queue unit tests (order, single item, refuse, retry, drop, per account), and the offline check of iOS 0.48
