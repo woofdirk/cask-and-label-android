@@ -47,8 +47,8 @@ Three ways in; each gives the same kind of session.
 
 | Call | Body | Answer | Limits and errors |
 |---|---|---|---|
-| `POST /auth/apple` | `{identityToken, nonce, displayName?}` | `200 {user, token, expiresAt, isNew}` | 10/min per IP. The server checks the identity token against Apple's public keys (issuer, audience = the iOS app ID, expiry, nonce). The account is found by Apple's user ID (`sub`), which stays the same after the move from Supabase. `401 invalid_token` |
-| `POST /auth/google` | `{idToken}` | same | 10/min per IP. Checked against Google's public keys, audience = our OAuth client IDs (Android, later iOS). Found by Google's `sub`. `401 invalid_token` |
+| `POST /auth/apple` | `{identityToken, nonce, deviceName?}` (the name goes in `PUT /me/profile`) | `200 {user, token, expiresAt, isNew}` | 10/min per IP. The server checks the identity token against Apple's public keys (issuer, audience = the iOS app ID, expiry, nonce). The account is found by Apple's user ID (`sub`), which stays the same after the move from Supabase. Never linked to an email account by its address. `401 sign_in_failed` (✅ built in the core, 29 Nov) |
+| `POST /auth/google` | `{idToken}` | same | 10/min per IP. Checked against Google's public keys, audience = our OAuth client IDs (Android, later iOS). Found by Google's `sub`. `401 sign_in_failed` |
 | `POST /auth/register` | `{email, password, deviceName?}` | `201 {user, token, expiresAt}` and a confirmation code by mail | as WoofPilot: 5/min; `422` invalid or taken email, password shorter than 10 or a common one |
 | `POST /auth/login` | `{email, password, deviceName?}` | `200 {user, token, expiresAt}` | as WoofPilot: 10/min, lock after 5 failures, the same answer for an unknown email |
 | `POST /auth/verify/send`, `POST /auth/verify` | `{code}` | as WoofPilot | as WoofPilot |
@@ -246,6 +246,7 @@ nightly backups) run from the host's crontab as `php spark …` commands, not ov
 | Code | Status | Meaning |
 |---|---|---|
 | `invalid_token` | 401 | missing, wrong or expired token |
+| `sign_in_failed` | 401 | Apple or Google identity token not accepted (the reason is only in the server log) |
 | `verify_required` | 403 | email account not confirmed yet |
 | `profile_required` | 403 | make the profile first (`PUT /me/profile`) |
 | `premium_required` | 403 | needs Premium or the trial (`P-1`, `P-2`, `P-4`) |
