@@ -8,6 +8,7 @@ use CodeIgniter\Test\FeatureTestTrait;
 use CodeIgniter\Test\TestResponse;
 use Config\Services;
 use Webweaver\Core\Libraries\Auth\CurrentUser;
+use Webweaver\Core\Libraries\Auth\Sessions;
 use Webweaver\Core\Libraries\Mail\MemoryMailSender;
 
 /**
@@ -42,6 +43,18 @@ abstract class ApiTestCase extends CIUnitTestCase
         }
 
         return $this->withHeaders($headers)->withBodyFormat('json')->call($method, 'v1/' . $path, $body);
+    }
+
+    /** A session token for the account [userId], as after signing in. */
+    protected function tokenFor(int $userId): string
+    {
+        return (new Sessions())->issue($userId)['token'];
+    }
+
+    /** The trial month for [userId], started [daysAgo] days ago (P-5): Premium while it runs. */
+    protected function giveTrial(int $userId, int $daysAgo = 0): void
+    {
+        db_connect()->table('premium_trials')->insert(['user_id' => $userId, 'started_at' => gmdate('Y-m-d H:i:s', time() - $daysAgo * 86400)]);
     }
 
     /** Asserts the status of [response] and returns its JSON body. */

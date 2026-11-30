@@ -3,6 +3,7 @@
 namespace Tests\Feature;
 
 use Tests\Support\ApiTestCase;
+use App\Libraries\Transaction;
 use Tests\Support\Rows;
 use Webweaver\Core\Libraries\Uuid;
 
@@ -100,6 +101,22 @@ final class SchemaTest extends ApiTestCase
 
         $row = db_connect()->table('bottles')->where('id', $bottle)->get()->getRowArray();
         $this->assertSame('Caol Ila 12 – Ñ 🥃', $row['name']);
+    }
+
+    /** A failed statement inside an action throws and undoes the whole action (Transaction). */
+    public function testAFailedStatementRollsTheActionBack(): void
+    {
+        $alice = Rows::user();
+        try {
+            Transaction::run(static function () use ($alice): void {
+                Rows::group('Half', $alice);
+                db_connect()->query('SELECT nope FROM `groups`');
+            });
+            $this->fail('no exception');
+        } catch (\Throwable) {
+        }
+
+        $this->assertSame(0, db_connect()->table('groups')->where('name', 'Half')->countAllResults());
     }
 
     private function groupOf(int $admin): string

@@ -68,6 +68,8 @@ Three ways in; each gives the same kind of session.
 
 ## 3. Account and profile
 
+✅ **Built 30 Nov:** `GET /me` and `PUT /me/profile` (`server/`). `profile` is `{displayName, adultConfirmedAt}`.
+
 | Call | Body | Answer | Notes |
 |---|---|---|---|
 | `GET /me` | | `200 {user, profile, premium}` | `profile` is `null` until it's made. `premium` as in section 8 |
@@ -94,6 +96,10 @@ Three ways in; each gives the same kind of session.
 | `PUT /me/free-group` | `{groupId}` | `200 {premium}` | `P-3`: once, without Premium, one of my own groups. `409 already_chosen`, `403 not_allowed` |
 
 Not now (`01-rights.md` §7): renaming, roles, removing a member.
+
+✅ **Built 30 Nov** (`server/`): all calls of this section except `GET /groups/{id}/snapshot`, which comes with bottles
+and tastings. Until then the group JSON has no `etag` (it will be the snapshot's ETag); `GET /groups` itself answers
+with an `ETag` header and `304`.
 
 **group:**
 ```json

@@ -45,8 +45,8 @@ final class Cast
         $c->carol = Rows::user('Carol');
         $c->dave  = Rows::user('Dave');
 
-        $c->groupA = Rows::group('Groep A', $c->alice);
-        $c->groupB = Rows::group('Groep B', $c->carol);
+        $c->groupA = Rows::group('Groep A', $c->alice, '2026-11-27 12:00:00.000');
+        $c->groupB = Rows::group('Groep B', $c->carol, '2026-11-27 13:00:00.000');
         Rows::member($c->groupA, $c->alice, 'admin', '2026-11-27 12:00:00.000000');
         Rows::member($c->groupA, $c->bob, 'member', '2026-11-28 12:00:00.000000');
         Rows::member($c->groupB, $c->carol, 'admin', '2026-11-27 12:00:00.000000');

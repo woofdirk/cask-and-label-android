@@ -5,7 +5,7 @@ use Webweaver\Core\Routes as Core;
 
 /**
  * Everything under /v1 (docs/spec/02-api.md). The core's routes are added explicitly, so this file shows all that
- * the server answers.
+ * the server answers. Limits per account (after bearerAuth), per route rather than per id (shared buckets).
  *
  * @var RouteCollection $routes
  */
@@ -15,8 +15,29 @@ $routes->group('v1', static function (RouteCollection $routes): void {
     Core::google($routes);
     Core::account($routes);
     Core::files($routes);
-    Core::premium($routes);
+    Core::premium($routes, '\App\Controllers\PremiumController');
     Core::system($routes);
 
-    // 🔜 Cask & Label's own routes (profile, groups, bottles, tastings, releases, scan).
+    // Account and profile (§3). GET /me also before the address is confirmed, so the app can show it.
+    $routes->get('me', 'MeController::show', ['filter' => ['bearerAuth', 'throttle:60,60']]);
+    $routes->put('me/profile', 'MeController::putProfile', ['filter' => ['bearerAuth', 'verified', 'throttle:20,60']]);
+
+    // Data routes: signed in, confirmed address, a profile.
+    $routes->group('', ['filter' => ['bearerAuth', 'verified', 'profile']], static function (RouteCollection $routes): void {
+        // Groups (§4).
+        $routes->get('groups', 'GroupsController::index', ['filter' => 'throttle:60,60']);
+        $routes->post('groups', 'GroupsController::create', ['filter' => 'throttle:10,60']);
+        $routes->get('groups/(:segment)/invites', 'GroupsController::invites/$1', ['filter' => 'throttle:60,60,invites-read']);
+        $routes->post('groups/(:segment)/invites', 'GroupsController::createInvite/$1', ['filter' => 'throttle:20,60,invites-create']);
+        $routes->delete('groups/(:segment)/invites/(:segment)', 'GroupsController::revokeInvite/$1/$2', ['filter' => 'throttle:20,60,invites-revoke']);
+        $routes->post('invites/accept', 'GroupsController::accept', ['filter' => [
+            'throttle:10,60,invites-accept-minute', 'throttle:30,3600,invites-accept-hour', 'ipThrottle:30,3600,invites-accept',
+        ]]);
+        $routes->post('groups/(:segment)/leave', 'GroupsController::leave/$1', ['filter' => 'throttle:10,60,groups-leave']);
+        $routes->post('groups/(:segment)/evening/start', 'GroupsController::startEvening/$1', ['filter' => 'throttle:10,60,evening']);
+        $routes->post('groups/(:segment)/evening/stop', 'GroupsController::stopEvening/$1', ['filter' => 'throttle:10,60,evening']);
+        $routes->put('me/free-group', 'MeController::freeGroup', ['filter' => 'throttle:10,60']);
+    });
+
+    // 🔜 Bottles, tastings, snapshots, me/data, me/changes, releases, scan.
 });

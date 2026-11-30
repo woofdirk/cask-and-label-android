@@ -12,8 +12,9 @@ Premium), with one MySQL database of its own. Specs (source of truth): [`../docs
 | Schema: profiles, groups, members, invite codes, catalog admins, bottles, bottle photos, holders, tastings, app releases (from the 12 Supabase migrations) | ✅ |
 | Migrations on deploy: `scripts/deploy-server.sh --all` (dry run → upload → `POST /v1/system/migrate` → check → audit) | ✅ |
 | Visibility layer (`app/Libraries/Visibility.php`): read and write rules of `01-rights.md`, tested on the isolation cast | ✅ |
-| Isolation tests over HTTP, route-guard test | 🔜 with the endpoints |
-| Endpoints for profile, groups, bottles, tastings, releases, AI scan; account data erasers | 🔜 |
+| `GET /me`, `PUT /me/profile`, groups, invite codes, leaving, tasting evening, free group (P-1 to P-3), membership eraser | ✅ |
+| Isolation tests over HTTP and the route-guard test (`IsolationTest::ROUTES` lists every app route) | ✅ for the routes so far |
+| Group snapshots, bottles, tastings, `me/data`, `me/changes`, releases, AI scan; their erasers | 🔜 |
 
 ## Running it
 

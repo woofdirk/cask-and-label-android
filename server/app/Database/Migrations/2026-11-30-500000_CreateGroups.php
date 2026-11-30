@@ -73,6 +73,8 @@ class CreateGroups extends Migration
             'adult_confirmed_at' => ['type' => 'DATETIME', 'constraint' => 3],
             // P-3: the free group chosen once; null = the oldest own group.
             'free_group_id'      => ['type' => 'CHAR', 'constraint' => 36, 'null' => true],
+            // When it was chosen: once per account, also after that group is gone.
+            'free_group_chosen_at' => ['type' => 'DATETIME', 'constraint' => 3, 'null' => true],
             'created_at'         => ['type' => 'DATETIME', 'constraint' => 3],
             'updated_at'         => ['type' => 'DATETIME', 'constraint' => 6],
         ]);

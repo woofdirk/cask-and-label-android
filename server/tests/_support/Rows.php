@@ -25,10 +25,10 @@ final class Rows
         return $id;
     }
 
-    public static function group(string $name, ?int $createdBy, ?string $id = null): string
+    public static function group(string $name, ?int $createdBy, string $createdAt = self::NOW): string
     {
-        $id ??= Uuid::v4();
-        db_connect()->table('groups')->insert(['id' => $id, 'name' => $name, 'created_by' => $createdBy, 'created_at' => self::NOW, 'updated_at' => self::NOW]);
+        $id = Uuid::v4();
+        db_connect()->table('groups')->insert(['id' => $id, 'name' => $name, 'created_by' => $createdBy, 'created_at' => $createdAt, 'updated_at' => $createdAt]);
 
         return $id;
     }

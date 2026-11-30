@@ -26,8 +26,13 @@ class WebweaverCore extends CoreConfig
     /** 🔜 the web client id the Android app passes as `serverClientId`. @var list<string> */
     public array $googleAudiences = [];
 
-    /** 🔜 the app's own data per deleted account, once the data endpoints exist (01-rights.md A-ACC-1). */
-    public array $accountDataErasers = [];
+    /**
+     * The app's own data of a deleted account, deepest first (01-rights.md A-ACC-1). 🔜 Tastings and own pending
+     * bottles come before the memberships, with their endpoints.
+     */
+    public array $accountDataErasers = [
+        \App\Libraries\Erasers\MembershipEraser::class,
+    ];
 
     /** @var array{apple?: list<string>, google?: list<string>} */
     public array $premiumProducts = [
