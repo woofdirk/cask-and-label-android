@@ -37,12 +37,30 @@ abstract class ApiTestCase extends CIUnitTestCase
     protected function api(string $method, string $path, array $body = [], ?string $token = null, array $headers = []): TestResponse
     {
         Services::injectMock('currentUser', new CurrentUser());
+        $this->headers = [];
         $headers += ['Accept-Language' => 'en', 'Content-Type' => 'application/json'];
         if ($token !== null) {
             $headers['Authorization'] = 'Bearer ' . $token;
         }
 
         return $this->withHeaders($headers)->withBodyFormat('json')->call($method, 'v1/' . $path, $body);
+    }
+
+    /** A raw JPEG `PUT` (photo files), with its announced SHA-256 (default: the right one). */
+    protected function upload(string $path, string $bytes, string $token, ?string $sha256 = null): TestResponse
+    {
+        Services::injectMock('currentUser', new CurrentUser());
+        // The test trait keeps the body format and body between calls: a raw body, then nothing left behind.
+        $this->bodyFormat = '';
+        try {
+            return $this->withHeaders([
+                'Accept-Language' => 'en', 'Content-Type' => 'image/jpeg', 'Authorization' => 'Bearer ' . $token,
+                'X-Content-SHA256' => $sha256 ?? hash('sha256', $bytes),
+            ])->withBody($bytes)->call('PUT', 'v1/' . $path);
+        } finally {
+            $this->requestBody = '';
+            $this->headers     = [];
+        }
     }
 
     /** A session token for the account [userId], as after signing in. */
@@ -60,7 +78,7 @@ abstract class ApiTestCase extends CIUnitTestCase
     /** Asserts the status of [response] and returns its JSON body. */
     protected function expect(TestResponse $response, int $status): array
     {
-        $response->assertStatus($status);
+        $this->assertSame($status, $response->response()->getStatusCode(), 'answer: ' . substr((string) $response->response()->getBody(), 0, 400));
 
         return json_decode((string) $response->getJSON(), true) ?? [];
     }

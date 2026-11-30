@@ -169,6 +169,14 @@ null`, and `photos: [{id, kind, text, sha256}]`.
 
 The server uses the stored, cleaned values (trimmed, empty → `null`) and returns them.
 
+**Answer of `PUT /bottles/{id}`:** `{bottle, upload, ignored, stale?}`. `upload` lists what to send next, in order:
+`"label"` for `PUT …/label/file`, and photo ids for `PUT …/photos/{photoId}/file`; empty when the server has every
+file. `ignored` lists the holder ids that were skipped (`R-HOL-2`). `stale: true` only for an older edit (nothing
+changed). `labelPhoto` and each photo carry `url` and `urlExpiresAt`, both `null` until the file is uploaded.
+`barcode`: at most 64 characters.
+
+✅ **Built 30 Nov** (`server/`): all calls of this section and of §6. Search treats `%` and `_` as plain characters.
+
 ## 6. Tastings ("scores" in the app)
 
 | Call | Body | Answer | Rights, limits, errors |

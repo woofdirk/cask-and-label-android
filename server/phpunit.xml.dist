@@ -36,6 +36,8 @@
         <env name="database.tests.charset" value="utf8mb4"/>
         <env name="database.tests.DBCollat" value="utf8mb4_general_ci"/>
         <env name="database.tests.port" value="3306"/>
+        <!-- Photo files of the tests: not in writable/files, which belongs to the dev server. -->
+        <env name="webweavercore.filesPath" value="/tmp/cask-test-files/" force="true"/>
         <!-- Test-only secrets. -->
         <env name="AUTH_PASSWORD_PEPPER" value="test-pepper-not-secret" force="true"/>
         <env name="SYSTEM_MIGRATE_TOKEN" value="test-migrate-secret" force="true"/>

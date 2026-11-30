@@ -5,6 +5,7 @@ namespace Tests\Feature;
 use Tests\Support\ApiTestCase;
 use Tests\Support\Cast;
 use Tests\Support\Rows;
+use Tests\Support\TestJpeg;
 
 /**
  * The hard rule over HTTP (docs/spec/01-rights.md §1): nothing of group B reaches someone who is only in group A, and
@@ -27,6 +28,16 @@ final class IsolationTest extends ApiTestCase
         'POST groups/*/evening/start'     => 'testGroupRoutesOfAnotherGroupAnswerLikeMissing',
         'POST groups/*/evening/stop'      => 'testGroupRoutesOfAnotherGroupAnswerLikeMissing',
         'POST invites/accept'             => 'testCodesAnswerTheSameWhateverTheGroup',
+        'GET bottles'                     => 'testSearchFindsOnlyReadableBottles',
+        'GET bottles/*'                   => 'testUnreadableBottleAnswersLikeMissing',
+        'PUT bottles/*'                   => 'testSomeoneElsesBottleCannotBeWritten',
+        'DELETE bottles/*'                => 'testUnreadableBottleAnswersLikeMissing',
+        'PUT bottles/*/holders/me'        => 'testUnreadableBottleAnswersLikeMissing',
+        'DELETE bottles/*/holders/me'     => 'testHolderRemovalOnlyMine',
+        'PUT bottles/*/label/file'        => 'testFilesOnlyByTheCreator',
+        'PUT bottles/*/photos/*/file'     => 'testFilesOnlyByTheCreator',
+        'PUT tastings/*'                  => 'testTastingsOnlyMineAndOnlyMyGroups',
+        'DELETE tastings/*'               => 'testTastingsOnlyMineAndOnlyMyGroups',
     ];
 
     private Cast $c;
@@ -140,5 +151,109 @@ final class IsolationTest extends ApiTestCase
         $missing = $this->api('PUT', 'me/free-group', ['groupId' => '00000000-0000-4000-8000-000000000000'], $carol);
         $ofA->assertStatus(403);
         $this->assertSame((string) $missing->getJSON(), (string) $ofA->getJSON());
+    }
+
+    // ------------------------------------------------------------------ bottles
+
+    /** R-BOT-1, R-HOL-2, principle 4: alice and f2 (carol's, tasted only in B) answer like a missing bottle. */
+    public function testUnreadableBottleAnswersLikeMissing(): void
+    {
+        $alice   = $this->tokenFor($this->c->alice);
+        $missing = '00000000-0000-4000-8000-000000000000';
+
+        foreach ([['GET', 'bottles/%s'], ['PUT', 'bottles/%s/holders/me']] as [$method, $path]) {
+            $ofF2      = $this->api($method, sprintf($path, $this->c->f2), [], $alice);
+            $ofNothing = $this->api($method, sprintf($path, $missing), [], $alice);
+            $ofF2->assertStatus(404);
+            $this->assertSame((string) $ofNothing->getJSON(), (string) $ofF2->getJSON(), "$method $path");
+            $this->assertStringNotContainsString('Islay', (string) $ofF2->getJSON());
+        }
+        $this->api('DELETE', "bottles/{$this->c->f2}", [], $alice)->assertStatus(204);
+        $this->api('DELETE', "bottles/{$missing}", [], $alice)->assertStatus(204);
+
+        $db = db_connect();
+        $this->assertSame(1, $db->table('bottles')->where('id', $this->c->f2)->countAllResults(), 'f2 still there');
+        $this->assertSame(0, $db->table('bottle_holders')->where('bottle_id', $this->c->f2)->where('user_id', $this->c->alice)->countAllResults());
+        $this->assertSame(2, $db->table('tastings')->where('bottle_id', $this->c->f2)->countAllResults());
+    }
+
+    /** R-BOT-1 (d): bob reads f2 through B, with its photo and only the holders he may see. */
+    public function testReadableBottleShowsOnlyWhatIMaySee(): void
+    {
+        Rows::holder($this->c->f2, $this->c->dave, $this->c->dave);
+        $bottle = $this->expect($this->api('GET', "bottles/{$this->c->f2}", [], $this->tokenFor($this->c->bob)), 200)['bottle'];
+
+        $this->assertSame('Pending Islay Cask', $bottle['name']);
+        $this->assertSame(['Bob'], array_column($bottle['holders'], 'displayName'), 'not dave: no shared group with bob');
+        $this->assertCount(1, $bottle['photos']);
+    }
+
+    /** R-BOT-3: a bottle of someone else, readable or not, can't be written; it answers id_taken and stays as it was. */
+    public function testSomeoneElsesBottleCannotBeWritten(): void
+    {
+        foreach (['alice' => $this->c->alice, 'bob' => $this->c->bob] as $name => $user) {
+            $body = $this->expect($this->api('PUT', "bottles/{$this->c->f2}", ['name' => 'Overgenomen', 'editedAt' => '2027-01-01T00:00:00.000Z'], $this->tokenFor($user)), 409);
+            $this->assertSame('id_taken', $body['error'], $name);
+        }
+        $this->assertSame('Pending Islay Cask', db_connect()->table('bottles')->where('id', $this->c->f2)->get()->getRowArray()['name']);
+    }
+
+    /** R-BOT-1 in the search: only bottles I may read, never another group's. */
+    public function testSearchFindsOnlyReadableBottles(): void
+    {
+        $json = (string) $this->api('GET', 'bottles', ['q' => 'Cask'], $this->tokenFor($this->c->alice))->getJSON();
+        $this->assertStringNotContainsString('Islay', $json);
+
+        $json = (string) $this->api('GET', 'bottles', ['q' => 'Bottle'], $this->tokenFor($this->c->dave))->getJSON();
+        $this->assertStringNotContainsString('Shelf', $json);
+        $this->assertStringNotContainsString('Private', $json);
+    }
+
+    /** R-HOL-3: "off my list" only ever removes me. */
+    public function testHolderRemovalOnlyMine(): void
+    {
+        $this->api('DELETE', "bottles/{$this->c->f2}/holders/me", [], $this->tokenFor($this->c->carol))->assertStatus(204);
+
+        $this->assertSame(1, db_connect()->table('bottle_holders')->where('bottle_id', $this->c->f2)->where('user_id', $this->c->bob)->countAllResults());
+    }
+
+    /** R-FIL-2, gap G-4: files only for the creator's own pending bottle; unreadable answers like missing. */
+    public function testFilesOnlyByTheCreator(): void
+    {
+        db_connect()->table('bottles')->where('id', $this->c->f2)->update(['label_photo_sha256' => hash('sha256', TestJpeg::bytes())]);
+        $missing = '00000000-0000-4000-8000-000000000000';
+        $photo   = $this->c->f2Photo;
+
+        foreach (["bottles/%s/label/file", "bottles/%s/photos/{$photo}/file"] as $path) {
+            $ofF2      = $this->upload(sprintf($path, $this->c->f2), TestJpeg::bytes(), $this->tokenFor($this->c->alice));
+            $ofNothing = $this->upload(sprintf($path, $missing), TestJpeg::bytes(), $this->tokenFor($this->c->alice));
+            $ofF2->assertStatus(404);
+            $this->assertSame((string) $ofNothing->response()->getBody(), (string) $ofF2->response()->getBody(), $path);
+
+            $this->assertSame('not_allowed', $this->expect($this->upload(sprintf($path, $this->c->f2), TestJpeg::bytes(), $this->tokenFor($this->c->bob)), 403)['error'], 'bob reads f2 but it isn\'t his');
+        }
+        $this->assertSame(0, db_connect()->table('files')->countAllResults());
+    }
+
+    // ------------------------------------------------------------------ tastings
+
+    /** R-TAS-2, R-TAS-3, R-TAS-4: only my own, only in my groups, only for bottles I may read. */
+    public function testTastingsOnlyMineAndOnlyMyGroups(): void
+    {
+        $alice  = $this->tokenFor($this->c->alice);
+        $mine   = ['bottleId' => $this->c->f1, 'groupId' => null, 'scoreHalfSteps' => 2, 'tastedAt' => '2026-11-30T20:00:00Z', 'editedAt' => '2027-01-01T00:00:00.000Z'];
+
+        $this->assertSame('id_taken', $this->expect($this->api('PUT', "tastings/{$this->c->t2}", $mine, $alice), 409)['error'], 'bob\'s tasting');
+        $this->assertSame('id_taken', $this->expect($this->api('PUT', "tastings/{$this->c->t3}", $mine, $alice), 409)['error'], 'carol\'s, in B');
+        $this->assertSame('not_a_member', $this->expect($this->api('PUT', 'tastings/' . \Webweaver\Core\Libraries\Uuid::v4(), ['groupId' => $this->c->groupB] + $mine, $alice), 403)['error']);
+        $this->assertSame('bottle_unknown', $this->expect($this->api('PUT', 'tastings/' . \Webweaver\Core\Libraries\Uuid::v4(), ['bottleId' => $this->c->f2] + $mine, $alice), 422)['error'], 'G-3');
+
+        $this->api('DELETE', "tastings/{$this->c->t2}", [], $alice)->assertStatus(204);
+        $this->api('DELETE', "tastings/{$this->c->t3}", [], $alice)->assertStatus(204);
+
+        $db = db_connect();
+        $this->assertSame(14, (int) $db->table('tastings')->where('id', $this->c->t2)->get()->getRowArray()['score_half_steps']);
+        $this->assertSame(1, $db->table('tastings')->where('id', $this->c->t3)->countAllResults());
+        $this->assertSame(0, $db->table('sync_tombstones')->countAllResults(), 'no markers for rows that aren\'t mine');
     }
 }

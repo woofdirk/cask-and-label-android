@@ -117,6 +117,13 @@ final class SchemaTest extends ApiTestCase
         }
 
         $this->assertSame(0, db_connect()->table('groups')->where('name', 'Half')->countAllResults());
+
+        // And the next write on this connection is stored, also through the core's SyncTable.
+        $bottle = Rows::bottle($alice);
+        (new \Webweaver\Core\Libraries\Sync\SyncTable('tastings', 'tasting'))->put(Uuid::v4(), $alice, Rows::NOW, [
+            'bottle_id' => $bottle, 'score_half_steps' => 10, 'flavor_words' => '[]', 'tasted_at' => Rows::NOW,
+        ]);
+        $this->assertSame(1, db_connect()->table('tastings')->countAllResults());
     }
 
     private function groupOf(int $admin): string

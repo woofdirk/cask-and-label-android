@@ -14,7 +14,8 @@ Premium), with one MySQL database of its own. Specs (source of truth): [`../docs
 | Visibility layer (`app/Libraries/Visibility.php`): read and write rules of `01-rights.md`, tested on the isolation cast | ✅ |
 | `GET /me`, `PUT /me/profile`, groups, invite codes, leaving, tasting evening, free group (P-1 to P-3), membership eraser | ✅ |
 | Isolation tests over HTTP and the route-guard test (`IsolationTest::ROUTES` lists every app route) | ✅ for the routes so far |
-| Group snapshots, bottles, tastings, `me/data`, `me/changes`, releases, AI scan; their erasers | 🔜 |
+| Bottles (sync `PUT` with holders and photo manifest, photo uploads, search, delete, "on my list"), tastings; erasers for tastings and bottles | ✅ |
+| Group snapshots, `me/data`, `me/changes`, releases, AI scan | 🔜 |
 
 ## Running it
 
@@ -23,7 +24,7 @@ cd server
 cp env .env                                       # local values; never commit .env
 docker compose up -d                              # API on http://localhost:8091, mail (Mailpit) on http://localhost:8026
 docker compose run --rm app composer install
-docker compose run --rm app vendor/bin/phpunit    # tests, on the cask_and_label_test database
+docker compose run --rm app vendor/bin/phpunit    # tests, on the cask_and_label_test database (files in /tmp)
 API_URL=http://localhost:8091 ../scripts/deploy-server.sh --migrate   # migrate the dev database, as on deploy
 ```
 

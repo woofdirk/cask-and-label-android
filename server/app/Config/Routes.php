@@ -37,7 +37,21 @@ $routes->group('v1', static function (RouteCollection $routes): void {
         $routes->post('groups/(:segment)/evening/start', 'GroupsController::startEvening/$1', ['filter' => 'throttle:10,60,evening']);
         $routes->post('groups/(:segment)/evening/stop', 'GroupsController::stopEvening/$1', ['filter' => 'throttle:10,60,evening']);
         $routes->put('me/free-group', 'MeController::freeGroup', ['filter' => 'throttle:10,60']);
+
+        // Bottles (§5). Writes of the phone's queue share one limit.
+        $routes->get('bottles', 'BottlesController::search', ['filter' => 'throttle:30,60,bottles-search']);
+        $routes->get('bottles/(:segment)', 'BottlesController::show/$1', ['filter' => 'throttle:120,60,bottles-read']);
+        $routes->put('bottles/(:segment)', 'BottlesController::put/$1', ['filter' => 'throttle:120,60,writes']);
+        $routes->delete('bottles/(:segment)', 'BottlesController::delete/$1', ['filter' => 'throttle:120,60,writes']);
+        $routes->put('bottles/(:segment)/holders/me', 'BottlesController::holdMe/$1', ['filter' => 'throttle:120,60,writes']);
+        $routes->delete('bottles/(:segment)/holders/me', 'BottlesController::unholdMe/$1', ['filter' => 'throttle:120,60,writes']);
+        $routes->put('bottles/(:segment)/label/file', 'BottlesController::labelFile/$1', ['filter' => 'throttle:30,60,uploads']);
+        $routes->put('bottles/(:segment)/photos/(:segment)/file', 'BottlesController::photoFile/$1/$2', ['filter' => 'throttle:30,60,uploads']);
+
+        // Tastings (§6).
+        $routes->put('tastings/(:segment)', 'TastingsController::put/$1', ['filter' => 'throttle:120,60,writes']);
+        $routes->delete('tastings/(:segment)', 'TastingsController::delete/$1', ['filter' => 'throttle:120,60,writes']);
     });
 
-    // 🔜 Bottles, tastings, snapshots, me/data, me/changes, releases, scan.
+    // 🔜 Snapshots, me/data, me/changes, releases, scan.
 });

@@ -11,7 +11,7 @@ use Webweaver\Core\Libraries\Sync\SyncColumns;
  *
  * Bottles are synced (03-sync.md): the phone makes the id, `SyncColumns` adds the edit and server times, and the
  * changes feed reads them by their creator. Lists (cask types, flavour words, …) are JSON arrays, always present
- * (`[]` when empty). Photo files are the core's `files`: a row announces the file's SHA-256 first, the file follows
+ * (`[]` when empty); `external_ids` is null until the catalog sets it. Photo files are the core's `files`: a row announces the file's SHA-256 first, the file follows
  * (`…_file_id` stays null until it's uploaded).
  */
 class CreateBottles extends Migration
@@ -48,8 +48,8 @@ class CreateBottles extends Migration
             'website'                => ['type' => 'VARCHAR', 'constraint' => 500, 'null' => true],
             'article_url'            => ['type' => 'VARCHAR', 'constraint' => 500, 'null' => true],
             'sources'                => ['type' => 'JSON'],
-            // Catalog only (R-BOT-4): never written by PUT /bottles/{id}.
-            'external_ids'           => ['type' => 'JSON'],
+            // Catalog only (R-BOT-4): never written by PUT /bottles/{id}, so it can't be required there; null = {}.
+            'external_ids'           => ['type' => 'JSON', 'null' => true],
             'guide_price_eur'        => ['type' => 'DECIMAL', 'constraint' => '8,2', 'null' => true],
             'guide_price_updated_at' => ['type' => 'DATETIME', 'constraint' => 3, 'null' => true],
             'status'                 => ['type' => 'VARCHAR', 'constraint' => 8, 'default' => 'pending'],

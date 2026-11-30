@@ -5,7 +5,8 @@ namespace App\Libraries;
 /**
  * One database transaction around [work], for the actions of 01-rights.md §5. Any failed statement throws (CodeIgniter
  * by default only marks a transaction failed and returns false, which would let the rest commit), and any exception,
- * a Failure included, rolls everything back and is thrown on.
+ * a Failure included, rolls everything back and is thrown on. Afterwards the connection's transaction status is clean
+ * again, so later writes in the same request (or test run) aren't rolled back with it.
  */
 final class Transaction
 {
@@ -29,6 +30,9 @@ final class Transaction
             return $result;
         } catch (\Throwable $e) {
             $db->transRollback();
+            // In strict mode a failed statement marks the connection's transactions as failed for good: every later
+            // transStart/transComplete would roll back without a word. This action is over; the next starts clean.
+            $db->resetTransStatus();
 
             throw $e;
         } finally {
