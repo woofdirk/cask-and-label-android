@@ -20,10 +20,10 @@ only SSH user is a super admin, so no script uses SSH.
 | Site, DNS, HTTPS | ✅ (30 Nov) | ✅ (30 Nov) |
 | HTTP → HTTPS redirect | ✅ (30 Nov) | ✅ (30 Nov) |
 | Database (user = database name) | ✅ `ID141775_apicasklabeltst` (30 Nov) | ✅ `ID141775_apicasklabel` (30 Nov) |
-| Guard `.htaccess` in `/subsites/api.webweaver.be/` | ✅ (30 Nov; the host accepts it) | (the same file) |
-| `.env` (mode 600) | ✅ (30 Nov; no Apple/Google/Claude keys yet) | 🔜 |
-| First release | ✅ build `53d3183`, 30 Nov: 10 migrations, audit clean, outside checks passed | 🔜 |
-| Scheduled tasks | 🔜 | 🔜 |
+| Guard `.htaccess` in `/subsites/api.webweaver.be/` | ✅ (30 Nov; the host accepts it) | ✅ (the same file) |
+| `.env` (mode 600) | ✅ (30 Nov; no Apple/Google/Claude keys yet) | ✅ (30 Nov; its own pepper; no Apple/Google/Claude keys yet) |
+| First release | ✅ build `53d3183`, 30 Nov: 10 migrations, audit clean, outside checks passed | ✅ build `56ed8c9`, 30 Nov: the same |
+| Scheduled tasks | ✅ (first run 30 Nov 22:45 UTC; the host's clock is UTC, so 03:00 is 04:00 in Belgium) | ✅ (created 30 Nov) |
 | Backup key pair | ✅ (30 Nov; private key in the password manager) | (the same) |
 
 **`/subsites/api.webweaver.be/` is only a folder** that groups the `*-api.webweaver.be` apps so they share one FTP
