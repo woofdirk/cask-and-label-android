@@ -1,0 +1,39 @@
+#--------------------------------------------------------------------
+# Template for .env of the Cask & Label API. Copy to .env and fill in.
+#
+# Production: build it locally in server/_prd/ (gitignored), copy it to the host with scp, never over FTP and never
+# into git. Secrets: make each with
+#   docker run --rm php:8.3-cli php -r "echo bin2hex(random_bytes(32)) . PHP_EOL;"
+#--------------------------------------------------------------------
+
+CI_ENVIRONMENT = development
+app.baseURL = 'http://localhost:8091/'
+
+database.default.hostname = db
+database.default.database = cask_and_label
+database.default.username = cask
+database.default.password = cask_dev_password
+database.default.DBDriver = MySQLi
+database.default.port = 3306
+
+# Never change once there are accounts: it is in every password hash and code.
+AUTH_PASSWORD_PEPPER = dev-pepper-not-secret
+
+# scripts/deploy-server.sh --migrate sends this as X-Migrate-Secret to POST /v1/system/migrate.
+SYSTEM_MIGRATE_TOKEN = dev-migrate-secret
+
+# Signs the photo links (GET /v1/files/{id}?exp=&sig=).
+FILES_SIGNING_KEY = dev-files-signing-key
+
+# Mail (SMTP). Locally: Mailpit from docker-compose.yml.
+email.protocol = smtp
+email.SMTPHost = mailpit
+email.SMTPPort = 1025
+email.fromEmail = noreply@webweaver.be
+email.fromName = 'Cask & Label'
+
+# Sign in with Apple (revoking at account deletion): path of the .p8 key, outside the web folder.
+# APPLE_SIGNIN_KEY_FILE = /path/outside/public/AuthKey_XXXXXXXXXX.p8
+
+# Google Play (Premium): the service account's JSON key, outside the web folder.
+# GOOGLE_PLAY_SERVICE_ACCOUNT_FILE = /path/outside/public/play-service-account.json

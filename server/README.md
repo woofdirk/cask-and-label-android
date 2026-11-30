@@ -1,0 +1,54 @@
+# Cask & Label API
+
+The server of Cask & Label: `https://cask-and-label-api.webweaver.be/v1`. A CodeIgniter 4 app on
+[`webweaver-api-core`](https://github.com/woofdirk/webweaver-api-core) (accounts, sign-in, files, sync helpers,
+Premium), with one MySQL database of its own. Specs (source of truth): [`../docs/spec/`](../docs/spec/).
+
+**Legend:** ✅ built · 🔜 planned.
+
+| Part | State |
+|---|---|
+| App on the core, routes under `/v1`, Cask & Label's core settings (`app/Config/WebweaverCore.php`) | ✅ |
+| Schema: profiles, groups, members, invite codes, catalog admins, bottles, bottle photos, holders, tastings, app releases (from the 12 Supabase migrations) | ✅ |
+| Migrations on deploy: `scripts/deploy-server.sh --all` (dry run → upload → `POST /v1/system/migrate` → check → audit) | ✅ |
+| Visibility layer and the isolation tests (`01-rights.md`) | 🔜 next |
+| Endpoints for profile, groups, bottles, tastings, releases, AI scan; account data erasers | 🔜 |
+
+## Running it
+
+```bash
+cd server
+cp env .env                                       # local values; never commit .env
+docker compose up -d                              # API on http://localhost:8091, mail (Mailpit) on http://localhost:8026
+docker compose run --rm app composer install
+docker compose run --rm app vendor/bin/phpunit    # tests, on the cask_and_label_test database
+API_URL=http://localhost:8091 ../scripts/deploy-server.sh --migrate   # migrate the dev database, as on deploy
+```
+
+The compose project is named `cask-and-label-api`: WoofPilot's compose file is also in a folder called `server`, and
+without its own name the two would share containers and the database volume.
+
+## Schema
+
+The core's tables come from its own migrations (`users`, sessions, `files`, `sync_tombstones`, `subscriptions`, …).
+The app's are in `app/Database/Migrations/`, timed after the core's, and point at `users.id` (the internal number);
+the API only ever shows UUIDs (`users.public_id`, which keeps the Supabase user id after the move).
+
+- **Synced tables** (`bottles`, `tastings`): the phone makes the id; `SyncColumns` adds `created_at`, `edited_at`
+  (who wins) and `updated_at` (the changes feed's order).
+- **Lists** (cask types, flavour words, sources) are JSON arrays, always present.
+- **Photos** are the core's `files`. A bottle or photo row announces the file's SHA-256 first; the file follows, and
+  `…file_id` stays null until then.
+- **What the database guarantees:** a bottle with tastings can't be deleted; a deleted account empties `created_by`
+  of bottles, groups and invites (they stay for others); deleting a group never deletes tastings (they become
+  private); invite codes are unique. Everything else (lengths, allowed values, rights) is checked in PHP, so the same
+  rules hold on MySQL and MariaDB.
+- Not ported: `bottle_proposals` (no app uses it, `01-rights.md` §7), the old UUID invite tokens, and
+  `tastings.photo_path` (not in the API contract).
+
+## Deploying
+
+As WoofPilot: `scripts/deploy-server.sh` (dry run by default; `--all` for a release). Settings in
+`server/_prd/ftp.conf` (gitignored), the FTP password in the desktop keyring (`cask-and-label-api-ftp`), the migrate
+token asked once per login. `.env` goes to the host with `scp`, never over FTP. 🔜 Hosting set-up (subdomain,
+database, crontab for `php spark webweaver:deletions` and `webweaver:cleanup`, backups) is step 3 of the plan.

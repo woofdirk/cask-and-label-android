@@ -1,0 +1,44 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<phpunit xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance"
+         xsi:noNamespaceSchemaLocation="vendor/phpunit/phpunit/phpunit.xsd"
+         bootstrap="vendor/codeigniter4/framework/system/Test/bootstrap.php"
+         colors="true"
+         cacheDirectory="build/.phpunit.cache"
+         beStrictAboutOutputDuringTests="true"
+         failOnRisky="true"
+         failOnWarning="true">
+    <testsuites>
+        <testsuite name="feature">
+            <directory>tests/feature</directory>
+        </testsuite>
+    </testsuites>
+    <source>
+        <include>
+            <directory suffix=".php">app</directory>
+        </include>
+        <exclude>
+            <directory suffix=".php">app/Views</directory>
+        </exclude>
+    </source>
+    <php>
+        <const name="HOMEPATH" value="./"/>
+        <const name="CONFIGPATH" value="./app/Config/"/>
+        <const name="PUBLICPATH" value="./public/"/>
+        <env name="CI_ENVIRONMENT" value="testing" force="true"/>
+        <env name="app.baseURL" value="http://localhost/"/>
+        <!-- MySQL 8.0 from docker-compose.yml, its own test database (docker/mysql-init/). -->
+        <env name="database.tests.hostname" value="db"/>
+        <env name="database.tests.database" value="cask_and_label_test"/>
+        <env name="database.tests.username" value="cask"/>
+        <env name="database.tests.password" value="cask_dev_password"/>
+        <env name="database.tests.DBDriver" value="MySQLi"/>
+        <env name="database.tests.DBPrefix" value=""/>
+        <env name="database.tests.charset" value="utf8mb4"/>
+        <env name="database.tests.DBCollat" value="utf8mb4_general_ci"/>
+        <env name="database.tests.port" value="3306"/>
+        <!-- Test-only secrets. -->
+        <env name="AUTH_PASSWORD_PEPPER" value="test-pepper-not-secret" force="true"/>
+        <env name="SYSTEM_MIGRATE_TOKEN" value="test-migrate-secret" force="true"/>
+        <env name="FILES_SIGNING_KEY" value="test-files-signing-key" force="true"/>
+    </php>
+</phpunit>

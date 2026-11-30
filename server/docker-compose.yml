@@ -1,0 +1,54 @@
+# The Cask & Label API locally, against MySQL 8.0 as on the shared host.
+#
+#   docker compose up -d                                  # API on http://localhost:8091, mail on http://localhost:8026
+#   docker compose run --rm app composer install
+#   docker compose run --rm app vendor/bin/phpunit        # tests, on their own database (cask_and_label_test)
+#
+# The dev database keeps its data in a volume; the test database is emptied by each test.
+# Own project name: WoofPilot's compose file is also in a folder called "server", and without a name both would
+# share containers, the image tag and the database volume.
+name: cask-and-label-api
+
+services:
+  app:
+    build: .
+    ports:
+      - "8091:80"
+    environment:
+      HOME: /tmp
+      COMPOSER_CACHE_DIR: /tmp/composer-cache
+    volumes:
+      - .:/var/www/html
+    depends_on:
+      db:
+        condition: service_healthy
+
+  db:
+    image: mysql:8.0
+    restart: unless-stopped
+    environment:
+      MYSQL_DATABASE: cask_and_label
+      MYSQL_USER: cask
+      MYSQL_PASSWORD: cask_dev_password
+      MYSQL_ROOT_PASSWORD: root_dev_password
+    ports:
+      - "3307:3306"
+    volumes:
+      - db_data:/var/lib/mysql
+      - ./docker/mysql-init:/docker-entrypoint-initdb.d:ro
+    # Over TCP: during the first start MySQL runs a temporary server on the socket only.
+    healthcheck:
+      test: ["CMD", "mysqladmin", "ping", "-h", "127.0.0.1", "-u", "root", "-proot_dev_password"]
+      interval: 3s
+      timeout: 5s
+      retries: 20
+
+  # Catches every mail the dev server sends: http://localhost:8026. Nothing leaves this machine.
+  mailpit:
+    image: axllent/mailpit:latest
+    restart: unless-stopped
+    ports:
+      - "8026:8025"
+
+volumes:
+  db_data:
