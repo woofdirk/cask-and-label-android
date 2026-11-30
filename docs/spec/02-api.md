@@ -68,7 +68,7 @@ Three ways in; each gives the same kind of session.
 
 ## 3. Account and profile
 
-✅ **Built 30 Nov:** `GET /me` and `PUT /me/profile` (`server/`). `profile` is `{displayName, adultConfirmedAt}`.
+✅ **Built 30 Nov** (`server/`): all calls of this section except `GET /account/export`. `profile` is `{displayName, adultConfirmedAt}`. `GET /me/data` takes `limit` 1–500 (default 100); a cursor it can't read answers `422`.
 
 | Call | Body | Answer | Notes |
 |---|---|---|---|
@@ -85,7 +85,7 @@ Three ways in; each gives the same kind of session.
 |---|---|---|---|
 | `GET /groups` | | `200 {items: [group]}`, `ETag` | My groups (`R-GRP-1`, `R-MEM-1`). `If-None-Match` → `304`. 60/min |
 | `POST /groups` | `{name}` | `201 {group}` | `A-GRP-1`. `name` 1–60. `403 premium_required` (`P-1`). 10/min |
-| `GET /groups/{id}/snapshot` | | `200 {group, tastings, bottles, holders}`, `ETag` | Everything of the group I may read (`03-sync.md` §5). `304` on the same ETag. 60/min |
+| `GET /groups/{id}/snapshot` | | `200 {group, tastings, bottles}`, `ETag` (holders are inside each bottle) | Everything of the group I may read (`03-sync.md` §5). `304` on the same ETag. 60/min |
 | `POST /groups/{id}/invites` | | `201 {invite}` | `A-INV-1`: admins only (`403 not_admin`); `403 premium_required` (`P-2`). 20/min |
 | `GET /groups/{id}/invites` | | `200 {items: [invite]}` | Codes that still work (`R-INV-1`), admins only |
 | `DELETE /groups/{id}/invites/{inviteId}` | | `204` | Revoke (`A-INV-2`), admins only |
@@ -97,9 +97,8 @@ Three ways in; each gives the same kind of session.
 
 Not now (`01-rights.md` §7): renaming, roles, removing a member.
 
-✅ **Built 30 Nov** (`server/`): all calls of this section except `GET /groups/{id}/snapshot`, which comes with bottles
-and tastings. Until then the group JSON has no `etag` (it will be the snapshot's ETag); `GET /groups` itself answers
-with an `ETag` header and `304`.
+✅ **Built 30 Nov** (`server/`): all calls of this section. The group's `etag` is its snapshot's ETag; `GET /groups`
+itself also answers with an `ETag` header and `304`.
 
 **group:**
 ```json

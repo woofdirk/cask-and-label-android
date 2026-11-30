@@ -27,6 +27,7 @@ $routes->group('v1', static function (RouteCollection $routes): void {
         // Groups (§4).
         $routes->get('groups', 'GroupsController::index', ['filter' => 'throttle:60,60']);
         $routes->post('groups', 'GroupsController::create', ['filter' => 'throttle:10,60']);
+        $routes->get('groups/(:segment)/snapshot', 'GroupsController::snapshot/$1', ['filter' => 'throttle:60,60,snapshots']);
         $routes->get('groups/(:segment)/invites', 'GroupsController::invites/$1', ['filter' => 'throttle:60,60,invites-read']);
         $routes->post('groups/(:segment)/invites', 'GroupsController::createInvite/$1', ['filter' => 'throttle:20,60,invites-create']);
         $routes->delete('groups/(:segment)/invites/(:segment)', 'GroupsController::revokeInvite/$1/$2', ['filter' => 'throttle:20,60,invites-revoke']);
@@ -37,6 +38,8 @@ $routes->group('v1', static function (RouteCollection $routes): void {
         $routes->post('groups/(:segment)/evening/start', 'GroupsController::startEvening/$1', ['filter' => 'throttle:10,60,evening']);
         $routes->post('groups/(:segment)/evening/stop', 'GroupsController::stopEvening/$1', ['filter' => 'throttle:10,60,evening']);
         $routes->put('me/free-group', 'MeController::freeGroup', ['filter' => 'throttle:10,60']);
+        $routes->get('me/data', 'MeController::data', ['filter' => 'throttle:60,60,me-data']);
+        $routes->get('me/changes', 'MeController::changes', ['filter' => 'throttle:60,60,me-changes']);
 
         // Bottles (§5). Writes of the phone's queue share one limit.
         $routes->get('bottles', 'BottlesController::search', ['filter' => 'throttle:30,60,bottles-search']);
@@ -53,5 +56,5 @@ $routes->group('v1', static function (RouteCollection $routes): void {
         $routes->delete('tastings/(:segment)', 'TastingsController::delete/$1', ['filter' => 'throttle:120,60,writes']);
     });
 
-    // 🔜 Snapshots, me/data, me/changes, releases, scan.
+    // 🔜 Releases, scan.
 });

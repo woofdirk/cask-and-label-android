@@ -140,10 +140,13 @@ the phone **replaces** its saved copy of that group with it.
 
 - `GET /groups`: my groups with name, my role, members (ID, name, role, joined), the tasting evening
   (`tasting_started_at`, `tasting_ended_at`) and an `etag` per group.
-- `GET /groups/{id}/snapshot`: everything of that group that I may read:
+- `GET /groups/{id}/snapshot`: `{group, tastings, bottles}`, everything of that group that I may read:
   - the tastings shared with it, with bottle name and taster name;
-  - the bottles readable through the group (`R-BOT-1` d and e for its members), with photo manifests;
-  - the holders I may see (`R-HOL-1`).
+  - the bottles readable through the group (`R-BOT-1` d and e for its members), with photo manifests and, inside
+    each bottle, the holders I may see (`R-HOL-1`).
+
+  ✅ Built 30 Nov. The ETag leaves out the signed photo links (they change every second); the group's `etag` in
+  `GET /groups` is the same value.
 - **ETag:** the phone sends `If-None-Match` with the `etag` it has. Nothing changed → `304`, no body. So refreshing
   often costs almost nothing.
 - A group missing from `GET /groups` (I left, or I was removed) → the phone deletes its saved copy of that group.
@@ -165,7 +168,7 @@ the phone **replaces** its saved copy of that group with it.
 my tastings, in pages. The phone **only adds what's missing; what's on the phone wins** (`AccountRestore`, 0.50).
 Photo files come with signed URLs (section 8).
 
-🔜 **From your other devices** (✅ decided): `GET /me/changes?since=<cursor>` gives my own rows that changed after the cursor,
+**From your other devices** (✅ decided, ✅ built 30 Nov): `GET /me/changes?since=<cursor>` gives my own rows that changed after the cursor,
 deleted ones included (as `{type, id, deleted: true}`), and a new cursor, in pages (`more: true` → ask again with the
 new cursor). These rows are all mine, so nothing leaks. (✅ built in the core, 30 Nov: `SyncTable`, `ChangeFeed`.)
 - **The cursor is exact:** the server's `updated_at` and the ID of the last row handed out. Nothing comes twice, and
@@ -178,6 +181,9 @@ new cursor). These rows are all mine, so nothing leaks. (✅ built in the core, 
 - On the phone: a server row wins when its `edited_at` is newer than the phone's copy, **except while a change for
   that row is still in the queue**. Then the phone waits until it's sent, and section 4 decides.
 - A cursor older than the delete markers' retention (section 7) → `410 reset_required` → the phone does a restore.
+- An uploaded photo moves its bottle in the feed, so the other device fetches the file.
+- 🔜 Not yet in the feed: putting **someone else's** bottle on my list (or off it). Until then the other device sees it
+  after a restore.
 - ✅ **Decided 29 Nov (Dirk): yes**, an edit on one device shows up on your other devices (iPhone and Android, or
   two phones on the same account). Today iOS only restores on an empty phone; both apps now pull `/me/changes` at
   the same moments as the group snapshots (section 5).
@@ -189,7 +195,8 @@ new cursor). These rows are all mine, so nothing leaks. (✅ built in the core, 
 - Markers are kept **180 days** (`tombstoneDays`), then removed by the nightly `php spark webweaver:cleanup`. They're
   only there so your other devices learn about the delete (section 6).
 - A save of a deleted ID answers `410 gone`: a delete is final (section 4).
-- Deleting your account (`A-ACC-1`) removes everything, markers included.
+- Deleting your account (`A-ACC-1`) removes everything, markers included, except what others still use: a bottle
+  others tasted or have on their list stays for them with its photos, until nobody uses it (`A-BOT-6`).
 - What others share disappears for you through the snapshots (section 5), without markers.
 
 ## 8. Photos down

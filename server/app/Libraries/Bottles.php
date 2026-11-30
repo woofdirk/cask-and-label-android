@@ -92,7 +92,7 @@ final class Bottles
 
         $bottle = $this->find($id) ?? $bottle;
         if ($this->v->canDeleteBottle($bottle)) {
-            $files = $this->fileIds($id);
+            $files = self::filesOf($id);
             $this->table->delete($id, $this->v->userId);
             $store = new FileStore();
             foreach ($files as $fileId) {
@@ -102,6 +102,7 @@ final class Bottles
             return 'deleted';
         }
         $this->db->table('bottle_holders')->where('bottle_id', $id)->where('user_id', $this->v->userId)->delete();
+        self::removeIfOrphaned($id);
 
         return 'keptForOthers';
     }
@@ -125,6 +126,9 @@ final class Bottles
     public function unholdMe(string $id): void
     {
         $this->db->table('bottle_holders')->where('bottle_id', $id)->where('user_id', $this->v->userId)->delete();
+        if ($this->db->affectedRows() > 0) {
+            self::removeIfOrphaned($id);
+        }
     }
 
     /**
@@ -165,9 +169,56 @@ final class Bottles
         $store->put($fileId, $this->v->userId, $bytes, $contentType);
         $fileRow = $store->find($fileId);
         $this->db->table($table)->where($where)->update([$column => $fileRow['id']]);
+        // My other devices learn there's a file to fetch (03-sync.md §6).
+        $this->db->table('bottles')->where('id', $id)->update(['updated_at' => EditTime::serverNow()]);
         if ($oldFile !== null) {
             $this->deleteFileById((int) $oldFile);
         }
+    }
+
+    /**
+     * A bottle that lost its creator (account deleted) lives on only for others: while someone's tasting refers to it
+     * or someone has it on their list. When neither is left, it goes with its photos (03-sync.md §7). Catalog
+     * bottles (`approved`) always stay. Called after each tasting delete; `php spark cask:cleanup` sweeps the rest.
+     * True when it was removed.
+     */
+    public static function removeIfOrphaned(string $bottleId): bool
+    {
+        $db    = db_connect();
+        $files = Transaction::run(static function () use ($db, $bottleId): ?array {
+            $row = $db->query('SELECT id FROM bottles WHERE id = ? AND created_by IS NULL AND status = ? FOR UPDATE', [$bottleId, 'pending'])->getRowArray();
+            if ($row === null
+                || $db->table('tastings')->where('bottle_id', $bottleId)->countAllResults() > 0
+                || $db->table('bottle_holders')->where('bottle_id', $bottleId)->countAllResults() > 0) {
+                return null;
+            }
+            $files = self::filesOf($bottleId);
+            $db->table('bottles')->where('id', $bottleId)->delete();
+
+            return $files;
+        });
+        if ($files === null) {
+            return false;
+        }
+        $store = new FileStore();
+        foreach ($files as $fileId) {
+            $store->delete($fileId);
+        }
+
+        return true;
+    }
+
+    /** @return list<string> the public ids of a bottle's files (label and photos) */
+    public static function filesOf(string $bottleId): array
+    {
+        $db = db_connect();
+
+        return array_merge(
+            array_column($db->table('bottles b')->select('f.public_id')->join('files f', 'f.id = b.label_photo_file_id')
+                ->where('b.id', $bottleId)->get()->getResultArray(), 'public_id'),
+            array_column($db->table('bottle_photos ph')->select('f.public_id')->join('files f', 'f.id = ph.file_id')
+                ->where('ph.bottle_id', $bottleId)->get()->getResultArray(), 'public_id'),
+        );
     }
 
     // ------------------------------------------------------------------ reads
@@ -380,19 +431,6 @@ final class Bottles
         }
 
         return $missing;
-    }
-
-    /** @return list<string> the public ids of the bottle's files */
-    private function fileIds(string $bottleId): array
-    {
-        $ids = array_merge(
-            array_column($this->db->table('bottles b')->select('f.public_id')->join('files f', 'f.id = b.label_photo_file_id')
-                ->where('b.id', $bottleId)->get()->getResultArray(), 'public_id'),
-            array_column($this->db->table('bottle_photos ph')->select('f.public_id')->join('files f', 'f.id = ph.file_id')
-                ->where('ph.bottle_id', $bottleId)->get()->getResultArray(), 'public_id'),
-        );
-
-        return $ids;
     }
 
     private function deleteFileById(int $fileNumber): void

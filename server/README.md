@@ -15,7 +15,9 @@ Premium), with one MySQL database of its own. Specs (source of truth): [`../docs
 | `GET /me`, `PUT /me/profile`, groups, invite codes, leaving, tasting evening, free group (P-1 to P-3), membership eraser | ✅ |
 | Isolation tests over HTTP and the route-guard test (`IsolationTest::ROUTES` lists every app route) | ✅ for the routes so far |
 | Bottles (sync `PUT` with holders and photo manifest, photo uploads, search, delete, "on my list"), tastings; erasers for tastings and bottles | ✅ |
-| Group snapshots, `me/data`, `me/changes`, releases, AI scan | 🔜 |
+| Group snapshots (ETag without the signed links), `GET /me/data` (restore), `GET /me/changes` | ✅ |
+| Shared bottles keep their photos after the creator's account is deleted; unused ones cleaned up (`A-BOT-6`, `php spark cask:cleanup`) | ✅ (needs `webweaver-api-core` with `FileStore::release`) |
+| Releases, AI scan, `GET /account/export` | 🔜 |
 
 ## Running it
 
@@ -54,4 +56,5 @@ the API only ever shows UUIDs (`users.public_id`, which keeps the Supabase user 
 As WoofPilot: `scripts/deploy-server.sh` (dry run by default; `--all` for a release). Settings in
 `server/_prd/ftp.conf` (gitignored), the FTP password in the desktop keyring (`cask-and-label-api-ftp`), the migrate
 token asked once per login. `.env` goes to the host with `scp`, never over FTP. 🔜 Hosting set-up (subdomain,
-database, crontab for `php spark webweaver:deletions` and `webweaver:cleanup`, backups) is step 3 of the plan.
+database, crontab for `php spark webweaver:deletions` every 5 minutes, and nightly `webweaver:cleanup` and
+`cask:cleanup`, backups) is step 3 of the plan.

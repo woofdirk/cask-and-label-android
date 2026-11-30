@@ -3,10 +3,13 @@
 namespace Tests\Feature;
 
 use App\Libraries\Erasers\BottleEraser;
+use App\Libraries\Erasers\HolderEraser;
 use App\Libraries\Erasers\MembershipEraser;
 use App\Libraries\Erasers\TastingEraser;
 use Tests\Support\ApiTestCase;
 use Tests\Support\Cast;
+use Tests\Support\TestJpeg;
+use Webweaver\Core\Libraries\Files\FileStore;
 use Webweaver\Core\Libraries\Uuid;
 
 /** Tastings over HTTP (02-api.md §6; 03-sync.md §3–4; R-TAS) and account deletion of the app's data (A-ACC-1). */
@@ -98,27 +101,65 @@ final class TastingsTest extends ApiTestCase
     // ------------------------------------------------------------------ account deletion (A-ACC-1)
 
     /**
-     * The erasers in their order, then the account row (as the core does): carol's tastings go, her untasted pending
-     * bottles go, f2 (bob tasted it) stays without creator, her group B gets an admin.
+     * The erasers in their order, the core's file step, then the account row (as the core does): carol's tastings go,
+     * her bottles nobody else uses go, f2 (bob tasted it and holds it) stays without creator and keeps its photo; her
+     * group B gets an admin.
      */
     public function testAccountDeletionOfTheAppsData(): void
     {
-        $this->assertSame([TastingEraser::class, BottleEraser::class, MembershipEraser::class], config('WebweaverCore')->accountDataErasers);
-        foreach (config('WebweaverCore')->accountDataErasers as $class) {
-            $eraser = new $class();
-            while ($eraser->eraseBatch($this->c->carol, 'unused', 2) > 0) {
-            }
-        }
-        $db = db_connect();
-        $db->table('users')->where('id', $this->c->carol)->delete();
+        $this->assertSame([TastingEraser::class, BottleEraser::class, HolderEraser::class, MembershipEraser::class], config('WebweaverCore')->accountDataErasers);
+        $label = $this->giveLabel($this->c->f2, $this->c->carol);
+        $this->deleteAccount($this->c->carol);
 
+        $db = db_connect();
         $this->assertSame(0, $db->table('tastings')->whereIn('id', [$this->c->t3, $this->c->t4])->countAllResults());
         $this->assertSame(0, $db->table('bottles')->whereIn('id', [$this->c->f3, $this->c->f6])->countAllResults());
         $f2 = $db->table('bottles')->where('id', $this->c->f2)->get()->getRowArray();
         $this->assertNotNull($f2, 'bob tasted f2');
         $this->assertNull($f2['created_by']);
+        $this->assertNotNull((new FileStore())->find($label), 'the shared photo stays');
+        $this->assertNotNull((new FileStore())->read($label));
+        $this->assertSame(1, $db->table('bottle_photos')->where('bottle_id', $this->c->f2)->countAllResults());
         $this->assertSame(1, $db->table('bottle_holders')->where('bottle_id', $this->c->f2)->where('user_id', $this->c->bob)->countAllResults(), 'bob still holds it');
         $this->assertSame('admin', $db->table('group_members')->where('group_id', $this->c->groupB)->where('user_id', $this->c->bob)->get()->getRowArray()['role']);
+    }
+
+    /** A kept bottle goes with its photos once nobody tastes or holds it any more. */
+    public function testKeptBottleGoesWhenNobodyUsesItAnyMore(): void
+    {
+        $label = $this->giveLabel($this->c->f2, $this->c->carol);
+        $this->deleteAccount($this->c->carol);
+        $bob = $this->token('bob');
+
+        $this->api('DELETE', "tastings/{$this->c->t5}", [], $bob)->assertStatus(204);
+        $this->assertSame(1, db_connect()->table('bottles')->where('id', $this->c->f2)->countAllResults(), 'still on bob\'s list');
+
+        $this->api('DELETE', "bottles/{$this->c->f2}/holders/me", [], $bob)->assertStatus(204);
+        $this->assertSame(0, db_connect()->table('bottles')->where('id', $this->c->f2)->countAllResults());
+        $this->assertNull((new FileStore())->find($label));
+        $this->assertSame(0, db_connect()->table('bottle_photos')->countAllResults());
+    }
+
+    /** The last tasting going with another account deletion also takes the kept bottle. */
+    public function testKeptBottleGoesWithTheLastTastersAccount(): void
+    {
+        $this->giveLabel($this->c->f2, $this->c->carol);
+        $this->deleteAccount($this->c->carol);
+        $this->deleteAccount($this->c->bob);
+
+        $this->assertSame(0, db_connect()->table('bottles')->where('id', $this->c->f2)->countAllResults());
+        $this->assertSame(0, db_connect()->table('files')->countAllResults());
+    }
+
+    /** `php spark cask:cleanup` sweeps unused bottles of deleted accounts; catalog bottles stay. */
+    public function testNightlyCleanup(): void
+    {
+        $orphan = \Tests\Support\Rows::bottle(null, 'Verweesd');
+        command('cask:cleanup');
+
+        $db = db_connect();
+        $this->assertSame(0, $db->table('bottles')->where('id', $orphan)->countAllResults());
+        $this->assertSame(1, $db->table('bottles')->where('id', $this->c->f1)->countAllResults(), 'f1 is approved');
     }
 
     // ------------------------------------------------------------------ helpers
@@ -140,5 +181,31 @@ final class TastingsTest extends ApiTestCase
     private function token(string $name): string
     {
         return $this->tokenFor($this->c->users()[$name]);
+    }
+
+    /** Stores a label file for [bottle], owned by [owner]; returns its file id. */
+    private function giveLabel(string $bottle, int $owner): string
+    {
+        $store = new FileStore();
+        $id    = Uuid::v4();
+        $store->put($id, $owner, TestJpeg::bytes(), 'image/jpeg');
+        db_connect()->table('bottles')->where('id', $bottle)->update([
+            'label_photo_sha256' => hash('sha256', TestJpeg::bytes()), 'label_photo_file_id' => $store->find($id)['id'],
+        ]);
+
+        return $id;
+    }
+
+    /** What the core's account deletion does: the app's erasers in order, the account's files, the account row. */
+    private function deleteAccount(int $user): void
+    {
+        foreach (config('WebweaverCore')->accountDataErasers as $class) {
+            $eraser = new $class();
+            while ($eraser->eraseBatch($user, 'unused', 2) > 0) {
+            }
+        }
+        while ((new FileStore())->deleteUserBatch($user, 2) > 0) {
+        }
+        db_connect()->table('users')->where('id', $user)->delete();
     }
 }

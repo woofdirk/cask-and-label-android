@@ -30,6 +30,7 @@ class WebweaverCore extends CoreConfig
     public array $accountDataErasers = [
         \App\Libraries\Erasers\TastingEraser::class,
         \App\Libraries\Erasers\BottleEraser::class,
+        \App\Libraries\Erasers\HolderEraser::class,
         \App\Libraries\Erasers\MembershipEraser::class,
     ];
 

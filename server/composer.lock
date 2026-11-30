@@ -203,12 +203,12 @@
             "source": {
                 "type": "git",
                 "url": "https://github.com/woofdirk/webweaver-api-core.git",
-                "reference": "08009d9c336d9ef9d784626b20c1ddc2a6e6f989"
+                "reference": "479006470753c39746df44def1bd1655794f6ee6"
             },
             "dist": {
                 "type": "zip",
-                "url": "https://api.github.com/repos/woofdirk/webweaver-api-core/zipball/08009d9c336d9ef9d784626b20c1ddc2a6e6f989",
-                "reference": "08009d9c336d9ef9d784626b20c1ddc2a6e6f989",
+                "url": "https://api.github.com/repos/woofdirk/webweaver-api-core/zipball/479006470753c39746df44def1bd1655794f6ee6",
+                "reference": "479006470753c39746df44def1bd1655794f6ee6",
                 "shasum": ""
             },
             "require": {
@@ -246,7 +246,7 @@
                 "source": "https://github.com/woofdirk/webweaver-api-core/tree/main",
                 "issues": "https://github.com/woofdirk/webweaver-api-core/issues"
             },
-            "time": "2026-11-29T20:15:14+00:00"
+            "time": "2026-11-30T20:33:49+00:00"
         }
     ],
     "packages-dev": [

@@ -3,6 +3,7 @@
 namespace App\Controllers;
 
 use App\Libraries\Groups;
+use App\Libraries\Snapshot;
 use CodeIgniter\HTTP\ResponseInterface;
 use Webweaver\Core\Libraries\Sync\Etag;
 
@@ -20,6 +21,21 @@ class GroupsController extends AppController
         }
 
         return $this->json(['items' => $items]);
+    }
+
+    /** `GET /groups/{id}/snapshot`, with its ETag (03-sync.md §5). */
+    public function snapshot(string $groupId): ResponseInterface
+    {
+        return $this->attempt(function () use ($groupId): ResponseInterface {
+            $snapshot = (new Snapshot($this->visibility()))->build($groupId);
+            $etag     = Snapshot::etagOf($snapshot);
+            $this->response->setHeader('ETag', $etag);
+            if (Etag::matches($this->request, $etag)) {
+                return $this->response->setStatusCode(304);
+            }
+
+            return $this->json($snapshot);
+        });
     }
 
     /** `POST /groups {name}`: A-GRP-1, P-1. */

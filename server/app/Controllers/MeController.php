@@ -3,6 +3,7 @@
 namespace App\Controllers;
 
 use App\Libraries\Failure;
+use App\Libraries\MyData;
 use App\Libraries\PremiumRules;
 use App\Libraries\Profiles;
 use CodeIgniter\HTTP\ResponseInterface;
@@ -47,6 +48,28 @@ class MeController extends AppController
         } catch (Failure) {
             return $this->invalid(['adultConfirmedAt' => 'invalid_field']);
         }
+    }
+
+    /** `GET /me/data?cursor=&limit=`: the restore, in pages (default 100, at most 500). */
+    public function data(): ResponseInterface
+    {
+        $limit = $this->request->getGet('limit');
+        $limit = $limit === null ? 100 : (ctype_digit((string) $limit) ? (int) $limit : 0);
+        if ($limit < 1 || $limit > 500) {
+            return $this->invalid(['limit' => 'invalid_field']);
+        }
+        $page = (new MyData($this->visibility()))->restorePage($this->request->getGet('cursor'), $limit);
+
+        return $page === null ? $this->invalid(['cursor' => 'invalid_field']) : $this->json($page);
+    }
+
+    /** `GET /me/changes?since=`: `410 reset_required` for a cursor older than the delete markers. */
+    public function changes(): ResponseInterface
+    {
+        $since = $this->request->getGet('since');
+        $page  = (new MyData($this->visibility()))->changes(is_string($since) ? $since : null);
+
+        return $page === null ? $this->fail(410, 'reset_required') : $this->json($page);
     }
 
     /** `{groupId}`: P-3. */

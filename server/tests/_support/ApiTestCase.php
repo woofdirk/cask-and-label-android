@@ -37,6 +37,8 @@ abstract class ApiTestCase extends CIUnitTestCase
     protected function api(string $method, string $path, array $body = [], ?string $token = null, array $headers = []): TestResponse
     {
         Services::injectMock('currentUser', new CurrentUser());
+        // A fresh response per request, as on the host (the shared one would keep headers like ETag).
+        Services::resetSingle('response');
         $this->headers = [];
         $headers += ['Accept-Language' => 'en', 'Content-Type' => 'application/json'];
         if ($token !== null) {
@@ -50,6 +52,8 @@ abstract class ApiTestCase extends CIUnitTestCase
     protected function upload(string $path, string $bytes, string $token, ?string $sha256 = null): TestResponse
     {
         Services::injectMock('currentUser', new CurrentUser());
+        // A fresh response per request, as on the host (the shared one would keep headers like ETag).
+        Services::resetSingle('response');
         // The test trait keeps the body format and body between calls: a raw body, then nothing left behind.
         $this->bodyFormat = '';
         try {
@@ -80,7 +84,9 @@ abstract class ApiTestCase extends CIUnitTestCase
     {
         $this->assertSame($status, $response->response()->getStatusCode(), 'answer: ' . substr((string) $response->response()->getBody(), 0, 400));
 
-        return json_decode((string) $response->getJSON(), true) ?? [];
+        $body = json_decode((string) $response->response()->getBody(), true);
+
+        return is_array($body) ? $body : [];
     }
 
     private function emptyTables(): void

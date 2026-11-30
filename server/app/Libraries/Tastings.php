@@ -45,7 +45,13 @@ final class Tastings
     /** `DELETE /tastings/{id}`: only my own (R-TAS-4); missing, deleted before or someone else's all end the same. */
     public function delete(string $id): void
     {
-        $this->table->delete($id, $this->v->userId);
+        $bottleId = null;
+        $result   = $this->table->delete($id, $this->v->userId, static function (array $row) use (&$bottleId): void {
+            $bottleId = $row['bottle_id'];
+        });
+        if ($result === SyncTable::DELETED) {
+            Bottles::removeIfOrphaned($bottleId);
+        }
     }
 
     /** The tasting as in the answers. */

@@ -36,6 +36,9 @@ final class IsolationTest extends ApiTestCase
         'DELETE bottles/*/holders/me'     => 'testHolderRemovalOnlyMine',
         'PUT bottles/*/label/file'        => 'testFilesOnlyByTheCreator',
         'PUT bottles/*/photos/*/file'     => 'testFilesOnlyByTheCreator',
+        'GET groups/*/snapshot'           => 'testSnapshotOfAnotherGroupAnswersLikeMissing',
+        'GET me/data'                     => 'testMyDataHasOnlyMineAndMyList',
+        'GET me/changes'                  => 'testMyChangesHaveOnlyMine',
         'PUT tastings/*'                  => 'testTastingsOnlyMineAndOnlyMyGroups',
         'DELETE tastings/*'               => 'testTastingsOnlyMineAndOnlyMyGroups',
     ];
@@ -255,5 +258,57 @@ final class IsolationTest extends ApiTestCase
         $this->assertSame(14, (int) $db->table('tastings')->where('id', $this->c->t2)->get()->getRowArray()['score_half_steps']);
         $this->assertSame(1, $db->table('tastings')->where('id', $this->c->t3)->countAllResults());
         $this->assertSame(0, $db->table('sync_tombstones')->countAllResults(), 'no markers for rows that aren\'t mine');
+    }
+
+    // ------------------------------------------------------------------ data down
+
+    /** 03-sync.md §5: a snapshot of a group I'm not in answers like a missing group, also with its ETag. */
+    public function testSnapshotOfAnotherGroupAnswersLikeMissing(): void
+    {
+        $alice   = $this->tokenFor($this->c->alice);
+        $ofB     = $this->api('GET', "groups/{$this->c->groupB}/snapshot", [], $alice);
+        $missing = $this->api('GET', 'groups/00000000-0000-4000-8000-000000000000/snapshot', [], $alice);
+
+        $ofB->assertStatus(404);
+        $this->assertSame((string) $missing->getJSON(), (string) $ofB->getJSON());
+        $this->assertSame('', $ofB->response()->getHeaderLine('ETag'));
+
+        // bob's snapshot of A shows nothing of B.
+        $json = (string) $this->api('GET', "groups/{$this->c->groupA}/snapshot", [], $this->tokenFor($this->c->bob))->getJSON();
+        foreach ([$this->c->t3, $this->c->t5, $this->c->f2, $this->c->f3, $this->c->f6, 'Carol'] as $notInA) {
+            $this->assertStringNotContainsString($notInA, $json);
+        }
+    }
+
+    /** 03-sync.md §6: the restore has my rows and the readable bottles on my list, nothing else. */
+    public function testMyDataHasOnlyMineAndMyList(): void
+    {
+        // alice has f2 (now unreadable for her) on her list from before: it isn't handed out.
+        Rows::holder($this->c->f2, $this->c->alice, $this->c->alice);
+        $items = $this->expect($this->api('GET', 'me/data', [], $this->tokenFor($this->c->alice)), 200)['items'];
+
+        $ids = array_column($items, 'id');
+        sort($ids);
+        $expected = [$this->c->f4, $this->c->f5, $this->c->t1];
+        sort($expected);
+        $this->assertSame($expected, $ids);
+    }
+
+    /** 03-sync.md §6: the changes feed has only my own rows and my own delete markers. */
+    public function testMyChangesHaveOnlyMine(): void
+    {
+        config('WebweaverCore')->settleSeconds = 0;
+        try {
+            $this->api('DELETE', "tastings/{$this->c->t2}", [], $this->tokenFor($this->c->bob))->assertStatus(204);
+            $items = $this->expect($this->api('GET', 'me/changes', [], $this->tokenFor($this->c->alice)), 200)['items'];
+        } finally {
+            config('WebweaverCore')->settleSeconds = 2;
+        }
+
+        $ids = array_column($items, 'id');
+        sort($ids);
+        $expected = [$this->c->f4, $this->c->f5, $this->c->t1];
+        sort($expected);
+        $this->assertSame($expected, $ids, 'not bob\'s delete marker of t2');
     }
 }

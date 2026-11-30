@@ -4,7 +4,6 @@ namespace App\Libraries;
 
 use CodeIgniter\Database\BaseConnection;
 use Webweaver\Core\Libraries\Sync\EditTime;
-use Webweaver\Core\Libraries\Sync\SyncTable;
 use Webweaver\Core\Libraries\Uuid;
 
 /**
@@ -37,13 +36,20 @@ final class Groups
         $rules = new PremiumRules($this->v->userId);
         $free  = $rules->freeGroupId();
 
-        return array_map(fn (array $row) => $this->json($row, $free), $rows);
+        return array_map(fn (array $row) => $this->withEtag($this->json($row, $free)), $rows);
     }
 
-    /** One of my groups as in the answers. */
-    public function get(string $groupId): array
+    /** One of my groups as in the answers; `etag` is its snapshot's (left out inside the snapshot itself). */
+    public function get(string $groupId, bool $withEtag = true): array
     {
-        return $this->json($this->find($groupId), (new PremiumRules($this->v->userId))->freeGroupId());
+        $json = $this->json($this->find($groupId), (new PremiumRules($this->v->userId))->freeGroupId());
+
+        return $withEtag ? $this->withEtag($json) : $json;
+    }
+
+    private function withEtag(array $group): array
+    {
+        return $group + ['etag' => (new Snapshot($this->v))->etag($group['id'])];
     }
 
     /**
@@ -172,11 +178,11 @@ final class Groups
         $this->find($groupId);
         if (! $keepAsPrivate) {
             // Each delete is final on its own (and leaves its marker); leaving after a failure halfway finds the rest.
-            $tastings = new SyncTable('tastings', 'tasting');
-            $ids      = array_column($this->db->table('tastings')->select('id')->where('group_id', $groupId)
+            $ids = array_column($this->db->table('tastings')->select('id')->where('group_id', $groupId)
                 ->where('user_id', $this->v->userId)->get()->getResultArray(), 'id');
+            $tastingsOfMine = new Tastings($this->v);
             foreach ($ids as $id) {
-                $tastings->delete($id, $this->v->userId);
+                $tastingsOfMine->delete($id);
             }
         }
         self::endMembership($groupId, $this->v->userId);
