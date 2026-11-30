@@ -1,3 +1,7 @@
+# Cask & Label: this folder is the document root, the only part of the app on the web. The folder that groups the
+# api apps (/subsites/api.webweaver.be/) denies everything (hosting/api-subsites.htaccess); this re-allows it here.
+Require all granted
+
 # Disable directory browsing
 Options -Indexes
 

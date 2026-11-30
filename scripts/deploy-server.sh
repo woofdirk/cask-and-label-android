@@ -34,6 +34,11 @@
 # Options:
 #   --first      Only make the folders the app needs (public/, writable/ and its subfolders); safe
 #                to run again. The site and its folder are made by hand in the Combell panel.
+#   --guard      Put server/hosting/api-subsites.htaccess as .htaccess in the folder that groups the
+#                api apps (one level above FTP_REMOTE_DIR): it refuses every request there, so a site
+#                made on that folder by mistake can't serve any app's .env. Then checks that this
+#                app still answers, and takes the file away again if it doesn't (a host that doesn't
+#                allow `Require` in .htaccess answers 500). Leaves a different .htaccess alone.
 #   --fetch-backups  Copy the new encrypted backups from the host (backups/<app>/ next to the app
 #                folder) to BACKUP_DIR over FTP; only your private key opens them. Warns (exit 4)
 #                when none is from the last 36 hours.
@@ -80,6 +85,7 @@ while [[ $# -gt 0 ]]; do
     case "$1" in
         --target) TARGET="${2:-}"; shift ;;
         --first) MODE="first" ;;
+        --guard) MODE="guard" ;;
         --fetch-backups) MODE="fetch-backups" ;;
         --all) MODE="all" ;;
         --upload) MODE="upload" ;;
@@ -301,6 +307,42 @@ if [[ "$MODE" == "first" ]]; then
     " >/dev/null
     echo "==> The folders are there."
     echo "==> Next: the .env by hand, then --all (server/GO_LIVE.md)."
+    exit 0
+fi
+
+if [[ "$MODE" == "guard" ]]; then
+    PARENT="$(dirname "$FTP_REMOTE_DIR")"
+    GUARD="server/hosting/api-subsites.htaccess"
+    TMP="$(mktemp -d)"
+    trap 'rm -rf "$TMP"' EXIT
+    lftp_root() {
+        LFTP_PASSWORD="$FTP_PASSWORD" lftp -c "
+            set cmd:fail-exit yes
+            open --env-password -u \"$FTP_USER\" \"ftp://$FTP_HOST\"
+            cd \"$PARENT\"
+            $1
+        "
+    }
+    if lftp_root "get .htaccess -o \"$TMP/current\"" >/dev/null 2>&1; then
+        if cmp -s "$TMP/current" "$GUARD"; then
+            echo "==> $PARENT/.htaccess is already the guard."
+            check_api
+            exit $?
+        fi
+        echo "ERROR: $PARENT/.htaccess exists and differs from $GUARD; not touching it. Compare them by hand." >&2
+        exit 1
+    fi
+    echo "==> Putting the guard in $FTP_HOST:$PARENT/.htaccess..."
+    lftp_root "put \"$GUARD\" -o .htaccess"
+    if ! check_api; then
+        echo "==> The API stopped answering with the guard in place: removing it again." >&2
+        lftp_root "rm .htaccess"
+        check_api || true
+        echo "ERROR: this host doesn't accept the guard (probably no AuthConfig in AllowOverride). Ask Combell, or" >&2
+        echo "keep api.webweaver.be from ever being a site." >&2
+        exit 1
+    fi
+    echo "==> Guard in place, and $API_URL still answers."
     exit 0
 fi
 

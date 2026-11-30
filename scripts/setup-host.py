@@ -24,6 +24,11 @@ Secrets are never printed. Combell API credentials come from the environment (CO
 or the desktop keyring:  secret-tool store --label="Combell API" service combell-api user key   (and  user secret).
 Combell only accepts API calls from IP addresses whitelisted in its control panel.
 
+Without the Combell API:
+  scripts/setup-host.py --target test --make-env
+writes server/_prd/test/.env with fresh secrets and the login of the database made by hand. It asks for the database
+host and password (not echoed); nothing is sent anywhere.
+
 Usage:
   scripts/setup-host.py --target test            # dry run
   scripts/setup-host.py --target test --apply
@@ -51,8 +56,9 @@ REPO = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 
 ZONE = "webweaver.be"
 TARGETS = {
-    "prod": {"host": "cask-and-label-api.webweaver.be", "root": "/subsites/api.webweaver.be/cask-and-label-api", "database": "caskapi"},
-    "test": {"host": "cask-and-label-api-test.webweaver.be", "root": "/subsites/api.webweaver.be/cask-and-label-api-test", "database": "caskapitest"},
+    # Databases made by hand (30 Nov 2026); the user name is the database name.
+    "prod": {"host": "cask-and-label-api.webweaver.be", "root": "/subsites/api.webweaver.be/cask-and-label-api", "database": "ID141775_apicasklabel"},
+    "test": {"host": "cask-and-label-api-test.webweaver.be", "root": "/subsites/api.webweaver.be/cask-and-label-api-test", "database": "ID141775_apicasklabeltst"},
 }
 TASKS = [("*/5 * * * *", "bin/cron-5min.sh"), ("0 3 * * *", "bin/cron-nightly.sh")]
 MIN_PHP = (8, 2)
@@ -179,7 +185,7 @@ class Setup:
             print("  WARN  api.webweaver.be is a site: its document root would serve every app's .env. Remove that site.")
 
         # 5 + 6. Database and .env.
-        databases = [d for d in (self.api.get("/mysqldatabases", {"take": 1000}) or []) if d.get("name", "").endswith(self.t["database"])]
+        databases = [d for d in (self.api.get("/mysqldatabases", {"take": 1000}) or []) if d.get("name", "") == self.t["database"]]
         password = None
         if not databases:
             password = db_password()
@@ -189,7 +195,7 @@ class Setup:
                 self.api.wait_for_job(headers)
             self.step(False, f"MySQL database *{self.t['database']} (and its user)", create)
             if self.apply:
-                databases = [d for d in (self.api.get("/mysqldatabases", {"take": 1000}) or []) if d.get("name", "").endswith(self.t["database"])]
+                databases = [d for d in (self.api.get("/mysqldatabases", {"take": 1000}) or []) if d.get("name", "").endswith(self.t["database"].split("_", 1)[-1])]
         else:
             self.step(True, f"MySQL database {databases[0]['name']} on {databases[0].get('hostname')}")
         db = databases[0] if databases else None
@@ -246,13 +252,31 @@ class Setup:
         print(f"        written: server/_prd/{self.target}/.env (mode 600). Fill in the SMTP login and the Apple/Google/Claude keys.")
 
 
+def make_env(target: str):
+    import getpass
+    setup = Setup(api=None, target=target, hosting="", apply=True)
+    if os.path.exists(setup.env_path):
+        sys.exit(f"ERROR: server/_prd/{target}/.env exists already; not overwriting it (the pepper must never change).")
+    name = TARGETS[target]["database"]
+    print(f"Database {name} (user {name}).")
+    host = input("Database host (as in the control panel, e.g. ID141775_….db.webhosting.be): ").strip()
+    password = getpass.getpass("Database password (not shown): ")
+    if not host or not password or getpass.getpass("Again: ") != password:
+        sys.exit("ERROR: no host, no password, or the two passwords differ. Nothing written.")
+    setup.write_env({"name": name, "hostname": host}, name, password)
+
+
 def main():
     ap = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     ap.add_argument("--target", choices=sorted(TARGETS), required=True)
     ap.add_argument("--hosting", default=os.environ.get("COMBELL_HOSTING", "webweaver.be"),
                     help="the Combell Linux hosting that holds the site (default: webweaver.be, or COMBELL_HOSTING)")
     ap.add_argument("--apply", action="store_true", help="make the changes (default: dry run)")
+    ap.add_argument("--make-env", action="store_true", help="only write the .env for a database made by hand (no API)")
     args = ap.parse_args()
+    if args.make_env:
+        make_env(args.target)
+        return
     try:
         Setup(Combell(*credentials()), args.target, args.hosting, args.apply).run()
     except CombellError as e:

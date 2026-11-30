@@ -1,0 +1,10 @@
+# /subsites/api.webweaver.be/.htaccess — the folder that groups the *-api.webweaver.be apps (one FTP user for all).
+#
+# api.webweaver.be is NOT a site and must never become one. If someone makes it one by mistake, its document root
+# would be this folder, with every app's .env, app/, vendor/, writable/ and backups/ under it: this file refuses every
+# request under this folder. Each app's own public/.htaccess re-allows just its document root
+# ("Require all granted"); in Apache 2.4 the deeper .htaccess replaces this rule there, and only there.
+#
+# Uploaded by  scripts/deploy-server.sh --target <t> --first  (the same file for every api app).
+Require all denied
+Options -Indexes

@@ -19,12 +19,16 @@ only SSH user is a super admin, so no script uses SSH.
 | Folder for FTP (`ftpapi@webweaverbe`) | `/cask-and-label-api-test` | `/cask-and-label-api` |
 | Site, DNS, HTTPS | ✅ (30 Nov) | ✅ (30 Nov) |
 | HTTP → HTTPS redirect | 🔜 (`http://` answered 403 on 30 Nov) | 🔜 (same) |
-| Database (Combell adds a prefix) | 🔜 `…caskapitest` | 🔜 `…caskapi` |
+| Database (user = database name) | ✅ `ID141775_apicasklabeltst` (30 Nov) | ✅ `ID141775_apicasklabel` (30 Nov) |
+| Guard `.htaccess` in `/subsites/api.webweaver.be/` | 🔜 after the first release | (one file for all api apps) |
 | `.env`, first release, scheduled tasks | 🔜 | 🔜 |
 
 **`/subsites/api.webweaver.be/` is only a folder** that groups the `*-api.webweaver.be` apps so they share one FTP
 user. `api.webweaver.be` is not a site (it doesn't resolve, checked 30 Nov) and **must never become one**: its document
-root would be that folder, and every app's `.env`, `app/` and backups would be on the web.
+root would be that folder, and every app's `.env`, `app/` and backups would be on the web. As a second line of
+defence, `/subsites/api.webweaver.be/.htaccess` refuses every request (`server/hosting/api-subsites.htaccess`, put
+there by `--guard`), and each app's `public/.htaccess` re-allows just its own document root. 🧪 Tested in Apache 2.4
+with a site on that folder: `.env`, `app/`, logs and backups 403 (200 without the guard), the app's own site 200.
 
 On the host (checked 30 Nov over SSH): PHP CLI 8.3.37 ✅, `mysqldump` ✅, `openssl` ✅, no `flock` (the cron scripts
 lock with a folder instead).
@@ -63,7 +67,10 @@ BACKUP_DIR="$HOME/backups/cask-and-label-api-test"
 1. ✅ In the control panel: the subsite with its folder (`…/public` as document root), the DNS record, Let's Encrypt.
    🔜 Also switch on the **automatic HTTP → HTTPS redirect** for both hostnames.
 2. `scripts/deploy-server.sh --target test --first`: makes `public/` and `writable/` with its subfolders.
-3. The database, the `.env` and the scheduled tasks, either
+3. ✅ The databases (made by hand, 30 Nov). The `.env`: `scripts/setup-host.py --target test --make-env` writes
+   `server/_prd/test/.env` with fresh secrets and the database login; it asks for the database host and password
+   (not echoed) and never overwrites an existing `.env`.
+4. The scheduled tasks (and, if not done yet, the database and `.env`), either
    - with `scripts/setup-host.py --target test` (dry run, also checks step 1) and then `--apply`, or
    - by hand in the control panel: a MySQL database and user (password 8–20 letters and digits); `.env` from the
      `server/env` template with three fresh secrets
@@ -92,6 +99,9 @@ copy of each `.env` in the password manager.
 1. Upload `server/_prd/<target>/.env` as `.env` in the app folder (next to `app/`, **not** in `public/`), through the
    file manager or `scp` with the super admin account; never over plain FTP.
 2. `scripts/deploy-server.sh --target test --all`: dry run → "Upload?" → upload → migrate → check → audit.
+3. `scripts/deploy-server.sh --target test --guard`: the guard `.htaccess` in `/subsites/api.webweaver.be/` (once for
+   all api apps). It checks that the API still answers and takes the file away again if not (a host that doesn't
+   allow `Require` in `.htaccess` answers 500). After the first release, because it needs the API answering.
 
 ## 5. The update check
 
