@@ -3,6 +3,7 @@
 namespace Tests\Feature;
 
 use Tests\Support\ApiTestCase;
+use Tests\Support\Rows;
 use Webweaver\Core\Libraries\Uuid;
 
 /**
@@ -11,8 +12,6 @@ use Webweaver\Core\Libraries\Uuid;
  */
 final class SchemaTest extends ApiTestCase
 {
-    private const NOW = '2026-11-30 12:00:00.000';
-
     public function testAllTablesExist(): void
     {
         $db = db_connect();
@@ -33,9 +32,9 @@ final class SchemaTest extends ApiTestCase
 
     public function testABottleWithATastingCannotBeDeleted(): void
     {
-        $alice  = $this->user();
-        $bottle = $this->bottle($alice);
-        $this->tasting($alice, $bottle);
+        $alice  = Rows::user();
+        $bottle = Rows::bottle($alice);
+        Rows::tasting($alice, $bottle);
 
         $this->expectException(\Throwable::class);
         db_connect()->table('bottles')->where('id', $bottle)->delete();
@@ -43,10 +42,10 @@ final class SchemaTest extends ApiTestCase
 
     public function testDeletingAnAccountEmptiesCreatedByAndKeepsTheBottle(): void
     {
-        $alice  = $this->user();
-        $bob    = $this->user();
-        $bottle = $this->bottle($alice);
-        $this->tasting($bob, $bottle);
+        $alice  = Rows::user();
+        $bob    = Rows::user();
+        $bottle = Rows::bottle($alice);
+        Rows::tasting($bob, $bottle);
 
         db_connect()->table('users')->where('id', $alice)->delete();
 
@@ -57,10 +56,10 @@ final class SchemaTest extends ApiTestCase
 
     public function testDeletingAGroupMakesItsTastingsPrivateNeverDeletesThem(): void
     {
-        $alice  = $this->user();
-        $group  = $this->group($alice);
-        $bottle = $this->bottle($alice);
-        $tasting = $this->tasting($alice, $bottle, $group);
+        $alice  = Rows::user();
+        $group  = $this->groupOf($alice);
+        $bottle = Rows::bottle($alice);
+        $tasting = Rows::tasting($alice, $bottle, $group);
 
         db_connect()->table('groups')->where('id', $group)->delete();
 
@@ -72,21 +71,21 @@ final class SchemaTest extends ApiTestCase
 
     public function testInviteCodesAreUnique(): void
     {
-        $alice = $this->user();
-        $group = $this->group($alice);
-        $this->invite($group, 'K7MQ2X');
+        $alice = Rows::user();
+        $group = $this->groupOf($alice);
+        Rows::invite($group, 'K7MQ2X');
 
         $this->expectException(\Throwable::class);
-        $this->invite($group, 'K7MQ2X');
+        Rows::invite($group, 'K7MQ2X');
     }
 
     public function testDeletingABottleTakesItsPhotosAndHolders(): void
     {
-        $alice  = $this->user();
-        $bottle = $this->bottle($alice);
+        $alice  = Rows::user();
+        $bottle = Rows::bottle($alice);
         $db     = db_connect();
-        $db->table('bottle_photos')->insert(['id' => Uuid::v4(), 'bottle_id' => $bottle, 'kind' => 'back', 'sha256' => str_repeat('a', 64), 'created_at' => self::NOW]);
-        $db->table('bottle_holders')->insert(['bottle_id' => $bottle, 'user_id' => $alice, 'added_by' => $alice, 'created_at' => self::NOW]);
+        $db->table('bottle_photos')->insert(['id' => Uuid::v4(), 'bottle_id' => $bottle, 'kind' => 'back', 'sha256' => str_repeat('a', 64), 'created_at' => Rows::NOW]);
+        $db->table('bottle_holders')->insert(['bottle_id' => $bottle, 'user_id' => $alice, 'added_by' => $alice, 'created_at' => Rows::NOW]);
 
         $db->table('bottles')->where('id', $bottle)->delete();
 
@@ -96,57 +95,18 @@ final class SchemaTest extends ApiTestCase
 
     public function testTextKeepsEmojiAndAccents(): void
     {
-        $alice  = $this->user();
-        $bottle = $this->bottle($alice, 'Caol Ila 12 – Ñ 🥃');
+        $alice  = Rows::user();
+        $bottle = Rows::bottle($alice, 'Caol Ila 12 – Ñ 🥃');
 
         $row = db_connect()->table('bottles')->where('id', $bottle)->get()->getRowArray();
         $this->assertSame('Caol Ila 12 – Ñ 🥃', $row['name']);
     }
 
-    private function user(): int
+    private function groupOf(int $admin): string
     {
-        $db = db_connect();
-        $db->table('users')->insert(['public_id' => Uuid::v4(), 'created_at' => '2026-11-30 12:00:00']);
+        $group = Rows::group('A', $admin);
+        Rows::member($group, $admin, 'admin');
 
-        return (int) $db->insertID();
-    }
-
-    private function group(int $admin): string
-    {
-        $id = Uuid::v4();
-        $db = db_connect();
-        $db->table('groups')->insert(['id' => $id, 'name' => 'A', 'created_by' => $admin, 'created_at' => self::NOW, 'updated_at' => self::NOW]);
-        $db->table('group_members')->insert(['group_id' => $id, 'user_id' => $admin, 'role' => 'admin', 'joined_at' => self::NOW]);
-
-        return $id;
-    }
-
-    private function invite(string $group, string $code): void
-    {
-        db_connect()->table('group_invites')->insert(['id' => Uuid::v4(), 'group_id' => $group, 'code' => $code, 'created_at' => self::NOW, 'expires_at' => self::NOW]);
-    }
-
-    private function bottle(int $creator, string $name = 'Lasanta'): string
-    {
-        $id = Uuid::v4();
-        db_connect()->table('bottles')->insert([
-            'id' => $id, 'created_by' => $creator, 'name' => $name,
-            'cask_types' => '[]', 'cask_details' => '[]', 'features' => '[]', 'flavor_words' => '[]', 'sources' => '[]', 'external_ids' => '{}',
-            'created_at' => self::NOW, 'edited_at' => self::NOW, 'updated_at' => self::NOW,
-        ]);
-
-        return $id;
-    }
-
-    private function tasting(int $user, string $bottle, ?string $group = null): string
-    {
-        $id = Uuid::v4();
-        db_connect()->table('tastings')->insert([
-            'id' => $id, 'bottle_id' => $bottle, 'user_id' => $user, 'group_id' => $group, 'score_half_steps' => 15,
-            'flavor_words' => '[]', 'tasted_at' => self::NOW,
-            'created_at' => self::NOW, 'edited_at' => self::NOW, 'updated_at' => self::NOW,
-        ]);
-
-        return $id;
+        return $group;
     }
 }

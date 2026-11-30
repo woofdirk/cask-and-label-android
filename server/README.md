@@ -11,7 +11,8 @@ Premium), with one MySQL database of its own. Specs (source of truth): [`../docs
 | App on the core, routes under `/v1`, Cask & Label's core settings (`app/Config/WebweaverCore.php`) | ✅ |
 | Schema: profiles, groups, members, invite codes, catalog admins, bottles, bottle photos, holders, tastings, app releases (from the 12 Supabase migrations) | ✅ |
 | Migrations on deploy: `scripts/deploy-server.sh --all` (dry run → upload → `POST /v1/system/migrate` → check → audit) | ✅ |
-| Visibility layer and the isolation tests (`01-rights.md`) | 🔜 next |
+| Visibility layer (`app/Libraries/Visibility.php`): read and write rules of `01-rights.md`, tested on the isolation cast | ✅ |
+| Isolation tests over HTTP, route-guard test | 🔜 with the endpoints |
 | Endpoints for profile, groups, bottles, tastings, releases, AI scan; account data erasers | 🔜 |
 
 ## Running it

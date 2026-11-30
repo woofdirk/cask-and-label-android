@@ -57,6 +57,12 @@ From the four `private.*` helper functions (initial schema, moved by `2026110300
 Each helper is also available as a SQL fragment for lists (for example "all tastings I may read"), so a list and a
 single read can never disagree. Both forms get the same tests.
 
+✅ Built 30 Nov: `server/app/Libraries/Visibility.php`. The helpers above, a scoped query per table for the read rules
+of §4 (`profiles()`, `groups()`, `members()`, `invites()`, `bottles()`, `bottlePhotos()`, `holders()`, `tastings()`),
+and the write rules (`canChangeBottle`, `canDeleteBottle`, `canAddHolder`, `canRemoveHolder`,
+`tastingPlacementError`, `canChangeTasting`). Single checks run the list's query for one id. Tested against the cast
+of §9 (`tests/feature/VisibilityTest.php`); the tests over HTTP follow with the endpoints.
+
 ## 4. Tables
 
 ### profiles
