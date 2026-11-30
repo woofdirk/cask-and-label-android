@@ -55,8 +55,14 @@ the API only ever shows UUIDs (`users.public_id`, which keeps the Supabase user 
 
 ## Deploying
 
-As WoofPilot: `scripts/deploy-server.sh` (dry run by default; `--all` for a release). Settings in
-`server/_prd/ftp.conf` (gitignored), the FTP password in the desktop keyring (`cask-and-label-api-ftp`), the migrate
-token asked once per login. `.env` goes to the host with `scp`, never over FTP. 🔜 Hosting set-up (subdomain,
-database, crontab for `php spark webweaver:deletions` every 5 minutes, and nightly `webweaver:cleanup` and
-`cask:cleanup`, backups) is step 3 of the plan.
+As WoofPilot, one instance per target on the Combell host: the test copy and production. The whole first setup, in
+order, is in [`GO_LIVE.md`](GO_LIVE.md):
+
+- The sites (DNS, folder, subsite, HTTPS) and the `.env` upload are done by hand (decided 30 Nov 2026).
+- `scripts/setup-host.py --target test|prod [--apply]`: checks the site; makes the database, the `.env` with fresh
+  secrets and the scheduled tasks through Combell's API (dry run by default; optional, the panel works too).
+- `scripts/deploy-server.sh --target test|prod [--first | --all | --check | --fetch-backups]`: the writable folders, the
+  release (upload, migrate, check, audit), backups off the host over FTP.
+- Scheduled tasks on the host: `bin/cron-5min.sh` (account deletions) and `bin/cron-nightly.sh` (cleanups and the
+  encrypted backup, `bin/backup.sh`). `scripts/backup-keys.sh` makes the backup key pair once;
+  `scripts/restore-backup.sh` restores one into a fresh local database.

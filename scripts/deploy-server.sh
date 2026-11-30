@@ -5,29 +5,38 @@
 # touching the server. Pass --upload to actually deploy.
 #
 # The FTP password is read from the desktop keyring (never from this repo, a command-line
-# argument, or the output). Host/user/remote dir come from server/_prd/ftp.conf (gitignored).
+# argument, or the output). Everything else comes from server/_prd/<target>/host.conf (gitignored).
 #
-# Same flow as WoofPilot's scripts/deploy-server.sh, for this app's own instance on the host.
+# Same flow as WoofPilot's scripts/deploy-server.sh, for this app's own instance on the host. Two
+# instances: the test copy (--target test, cask-and-label-api-test.webweaver.be) and production
+# (--target prod). The target is always named, so production is never hit by accident.
 #
 # What gets deployed:
-#   app/, vendor/  mirrored exactly — remote files that no longer exist locally are DELETED
-#   public/        uploaded, but nothing remote is ever deleted (host may add files there)
-#   spark, preload.php, composer.json, composer.lock
-# Never touched: .env (copied with scp — plain FTP would send its secrets unencrypted) and
-# writable/ (runtime logs, cache, and the photo files of FileStore live there).
+#   app/, vendor/, bin/  mirrored exactly — remote files that no longer exist locally are DELETED
+#   public/              uploaded, but nothing remote is ever deleted (host may add files there)
+#   spark, preload.php, composer.json, composer.lock, backup-recipient.pem
+# Never touched: .env (uploaded by hand through the file manager or scp, never over plain FTP: it
+# holds the secrets) and writable/ (runtime logs, cache, and the photo files of FileStore live there).
 #
-# One-time setup:
-#   1. Create server/_prd/ftp.conf:
-#        FTP_HOST="ftp.example.com"
-#        FTP_USER="your-ftp-user"
-#        FTP_REMOTE_DIR="/"          # folder that contains app/, public/, vendor/ on the server
-#   2. Store the password in the keyring (prompts for it, never echoed):
-#        secret-tool store --label="Cask & Label API FTP" service cask-and-label-api-ftp user "your-ftp-user"
+# One-time setup, per target (the whole order is in server/GO_LIVE.md):
+#   1. Create server/_prd/<target>/host.conf:
+#        FTP_HOST="ftp.webweaver.be"
+#        FTP_USER="ftpapi@webweaverbe"                  # one FTP user for all *-api.webweaver.be apps
+#        FTP_REMOTE_DIR="/cask-and-label-api-test"      # in its root, /subsites/api.webweaver.be/
+#        API_URL="https://cask-and-label-api-test.webweaver.be"
+#        BACKUP_DIR="$HOME/backups/cask-and-label-api-test"   # where --fetch-backups copies them to
+#   2. Store the FTP password in the keyring (prompts for it, never echoed; shared by the api apps):
+#        secret-tool store --label="Webweaver API FTP" service webweaver-api-ftp user "ftpapi@webweaverbe"
 #
 # Usage:
-#   scripts/deploy-server.sh [options]
+#   scripts/deploy-server.sh --target test|prod [options]
 #
 # Options:
+#   --first      Only make the folders the app needs (public/, writable/ and its subfolders); safe
+#                to run again. The site and its folder are made by hand in the Combell panel.
+#   --fetch-backups  Copy the new encrypted backups from the host (backups/<app>/ next to the app
+#                folder) to BACKUP_DIR over FTP; only your private key opens them. Warns (exit 4)
+#                when none is from the last 36 hours.
 #   --all        The whole release: dry run → asks "Upload?" → upload → migrate → --check (which
 #                also confirms the server now reports the build just uploaded) → --audit. Stops at
 #                the first step that fails. Asks for the migrate token up front if it needs it.
@@ -50,25 +59,28 @@
 #                hides from HTTP responses. Plain FTP, like the deploy itself.
 #   -h, --help   Show this help.
 #
-# The API address is https://cask-and-label-api.webweaver.be, unless API_URL is set in ftp.conf or in the
-# environment (e.g. API_URL=http://localhost:8091 for the Docker server).
+# The API address is API_URL from host.conf, or from the environment (e.g. API_URL=http://localhost:8091
+# for the Docker server; then --migrate and --check need no target).
 #
 # Examples:
-#   scripts/deploy-server.sh            # build + show what would change
-#   scripts/deploy-server.sh --all      # release: dry run, upload, migrate, check
-#   scripts/deploy-server.sh --check    # is the live API healthy?
-#   scripts/deploy-server.sh --audit    # known vulnerabilities in our PHP packages?
+#   scripts/deploy-server.sh --target test            # build + show what would change
+#   scripts/deploy-server.sh --target test --all      # release: dry run, upload, migrate, check
+#   scripts/deploy-server.sh --target prod --check    # is the live API healthy?
+#   scripts/deploy-server.sh --audit                  # known vulnerabilities in our PHP packages?
 
 set -euo pipefail
 
 cd "$(dirname "${BASH_SOURCE[0]}")/.."
 
-CONF="${CASK_FTP_CONF:-server/_prd/ftp.conf}"
-KEYRING_SERVICE="cask-and-label-api-ftp"
+KEYRING_SERVICE="webweaver-api-ftp"
 MODE="dry-run"
+TARGET=""
 
 while [[ $# -gt 0 ]]; do
     case "$1" in
+        --target) TARGET="${2:-}"; shift ;;
+        --first) MODE="first" ;;
+        --fetch-backups) MODE="fetch-backups" ;;
         --all) MODE="all" ;;
         --upload) MODE="upload" ;;
         --migrate) MODE="migrate" ;;
@@ -90,13 +102,27 @@ while [[ $# -gt 0 ]]; do
 done
 
 ENV_API_URL="${API_URL:-}"
-API_URL="https://cask-and-label-api.webweaver.be"
-if [[ -f "$CONF" ]]; then
+API_URL=""
+if [[ -n "$TARGET" && "$TARGET" != "test" && "$TARGET" != "prod" ]]; then
+    echo "ERROR: --target is test or prod." >&2
+    exit 1
+fi
+CONF="server/_prd/${TARGET:-none}/host.conf"
+if [[ -n "$TARGET" && -f "$CONF" ]]; then
     # shellcheck source=/dev/null
     source "$CONF"
 fi
 API_URL="${ENV_API_URL:-$API_URL}"
 API_URL="${API_URL%/}"
+# Only the audit, and a check or migrate against an explicit API_URL, work without a target.
+if [[ -z "$TARGET" && "$MODE" != "audit" && ! ( -n "$ENV_API_URL" && ( "$MODE" == "check" || "$MODE" == "migrate" ) ) ]]; then
+    echo "ERROR: name the target: --target test or --target prod (see --help)." >&2
+    exit 1
+fi
+if [[ -z "$API_URL" && "$MODE" != "audit" ]]; then
+    echo "ERROR: API_URL is not set in $CONF." >&2
+    exit 1
+fi
 
 # Fails (returns 1) when the live API answers with a server error or not at all. $1, optional:
 # the build stamp the server should report (after an upload).
@@ -256,6 +282,50 @@ run_lftp() {
     "
 }
 
+if [[ "$MODE" == "first" ]]; then
+    echo "==> Making the folders of $FTP_REMOTE_DIR on $FTP_HOST (nothing is uploaded or deleted)..."
+    dirs="" checks=""
+    for d in "" /public /writable /writable/cache /writable/logs /writable/session /writable/uploads /writable/debugbar /writable/files; do
+        # -f: a folder that exists already is fine (run it again safely); the checks below catch real failures.
+        dirs+="mkdir -p -f \"$FTP_REMOTE_DIR$d\"
+"
+        checks+="cls -1 \"$FTP_REMOTE_DIR$d\"
+"
+    done
+    # Without cd: the folder may not exist yet.
+    LFTP_PASSWORD="$FTP_PASSWORD" lftp -c "
+        set cmd:fail-exit yes
+        open --env-password -u \"$FTP_USER\" \"ftp://$FTP_HOST\"
+        $dirs
+        $checks
+    " >/dev/null
+    echo "==> The folders are there."
+    echo "==> Next: the .env by hand, then --all (server/GO_LIVE.md)."
+    exit 0
+fi
+
+if [[ "$MODE" == "fetch-backups" ]]; then
+    DEST="${BACKUP_DIR:-$HOME/backups/$(basename "$FTP_REMOTE_DIR")}"
+    mkdir -p "$DEST" && chmod 700 "$DEST"
+    REMOTE_BACKUPS="$(dirname "$FTP_REMOTE_DIR")/backups/$(basename "$FTP_REMOTE_DIR")"
+    echo "==> Copying new backups from $FTP_HOST:$REMOTE_BACKUPS to $DEST..."
+    LFTP_PASSWORD="$FTP_PASSWORD" lftp -c "
+        set cmd:fail-exit yes
+        open --env-password -u \"$FTP_USER\" \"ftp://$FTP_HOST\"
+        mirror --only-missing --no-perms --include-glob '*.tar.cms' \"$REMOTE_BACKUPS\" \"$DEST\"
+    "
+    chmod 600 "$DEST"/*.tar.cms 2>/dev/null || true
+    newest="$(ls -1 "$DEST"/*.tar.cms 2>/dev/null | sort | tail -n 1)"
+    echo "==> $(ls -1 "$DEST"/*.tar.cms 2>/dev/null | wc -l) backup(s) in $DEST; newest: ${newest:-none}"
+    # The name carries the time it was made (…-20261201T030012Z.tar.cms).
+    stamp="$(basename "${newest:-x}" | sed -nE 's/.*-([0-9]{8})T([0-9]{2})([0-9]{2})([0-9]{2})Z\.tar\.cms$/\1 \2:\3:\4/p')"
+    if [[ -z "$stamp" ]] || (( $(date +%s) - $(date -u -d "$stamp" +%s) > 129600 )); then
+        echo "WARNING: no backup from the last 36 hours: is the nightly task running?" >&2
+        exit 4
+    fi
+    exit 0
+fi
+
 if [[ "$MODE" == "check-ftp" ]]; then
     echo "==> Logging in to $FTP_HOST as $FTP_USER, listing $FTP_REMOTE_DIR..."
     run_lftp "cls -1 --sort=name"
@@ -278,9 +348,9 @@ fi
 # Guard: the remote dir must already look like this project, so a wrong FTP_REMOTE_DIR can't
 # end up mirroring (and deleting) inside some other folder.
 echo "==> Checking $FTP_HOST:$FTP_REMOTE_DIR looks like the Cask & Label API..."
-if ! run_lftp "cls -1 public/index.php" >/dev/null 2>&1; then
-    echo "ERROR: $FTP_REMOTE_DIR on $FTP_HOST has no public/index.php — wrong FTP_REMOTE_DIR in" >&2
-    echo "$CONF, or the login failed. Try: scripts/deploy-server.sh --check-ftp" >&2
+if ! run_lftp "cls -1 writable" >/dev/null 2>&1; then
+    echo "ERROR: $FTP_REMOTE_DIR on $FTP_HOST has no writable/ — wrong FTP_REMOTE_DIR in $CONF, the" >&2
+    echo "login failed, or the host isn't set up yet (--first). Try: --check-ftp" >&2
     exit 1
 fi
 
@@ -288,8 +358,13 @@ STAGE="$(mktemp -d)"
 trap 'rm -rf "$STAGE"' EXIT
 
 echo "==> Staging a clean copy of the server in $STAGE..."
-cp -a server/app server/public server/spark server/preload.php \
+cp -a server/app server/bin server/public server/spark server/preload.php \
     server/composer.json server/composer.lock "$STAGE/"
+if [[ -f server/backup-recipient.pem ]]; then
+    cp -a server/backup-recipient.pem "$STAGE/"
+else
+    echo "WARNING: server/backup-recipient.pem is missing: the nightly backup can't run (scripts/backup-keys.sh)." >&2
+fi
 rm -f "$STAGE/app/BUILD"
 
 # Stamp what's being deployed (WebweaverCore::buildStamp): GET /v1/version reports it.
@@ -323,9 +398,11 @@ MIRROR="mirror --reverse --overwrite --no-perms --no-umask --parallel=4"
 MIRROR_CMDS="
     $MIRROR --delete \"$STAGE/app\" app
     $MIRROR --delete \"$STAGE/vendor\" vendor
+    $MIRROR --delete \"$STAGE/bin\" bin
     $MIRROR \"$STAGE/public\" public
 "
 TOP_FILES=(spark preload.php composer.json composer.lock)
+[[ -f "$STAGE/backup-recipient.pem" ]] && TOP_FILES+=(backup-recipient.pem)
 
 show_plan() {
     echo "==> DRY RUN against $FTP_HOST:$FTP_REMOTE_DIR — nothing will be changed."
@@ -353,8 +430,10 @@ upload() {
         put_cmds+="put \"$STAGE/$f\" -o \"$f\"
 "
     done
+    # The scheduled tasks run bin/*.sh directly: they must be executable (the mirror keeps no modes).
     run_lftp "$(sed 's/mirror /mirror --verbose=1 /' <<<"$MIRROR_CMDS")
-$put_cmds"
+$put_cmds
+chmod 750 bin/cron-5min.sh bin/cron-nightly.sh bin/backup.sh"
 }
 
 case "$MODE" in
@@ -364,7 +443,7 @@ case "$MODE" in
         ;;
     upload)
         upload
-        echo "==> Deployed. If this release adds migrations, run: scripts/deploy-server.sh --migrate"
+        echo "==> Deployed. If this release adds migrations, run: scripts/deploy-server.sh --target $TARGET --migrate"
         ;;
     all)
         show_plan
