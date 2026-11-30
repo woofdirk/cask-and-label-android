@@ -18,10 +18,13 @@ only SSH user is a super admin, so no script uses SSH.
 | Folder on the hosting | `/subsites/api.webweaver.be/cask-and-label-api-test` | `/subsites/api.webweaver.be/cask-and-label-api` |
 | Folder for FTP (`ftpapi@webweaverbe`) | `/cask-and-label-api-test` | `/cask-and-label-api` |
 | Site, DNS, HTTPS | ✅ (30 Nov) | ✅ (30 Nov) |
-| HTTP → HTTPS redirect | 🔜 (`http://` answered 403 on 30 Nov) | 🔜 (same) |
+| HTTP → HTTPS redirect | ✅ (30 Nov) | ✅ (30 Nov) |
 | Database (user = database name) | ✅ `ID141775_apicasklabeltst` (30 Nov) | ✅ `ID141775_apicasklabel` (30 Nov) |
-| Guard `.htaccess` in `/subsites/api.webweaver.be/` | 🔜 after the first release | (one file for all api apps) |
-| `.env`, first release, scheduled tasks | 🔜 | 🔜 |
+| Guard `.htaccess` in `/subsites/api.webweaver.be/` | ✅ (30 Nov; the host accepts it) | (the same file) |
+| `.env` (mode 600) | ✅ (30 Nov; no Apple/Google/Claude keys yet) | 🔜 |
+| First release | ✅ build `53d3183`, 30 Nov: 10 migrations, audit clean, outside checks passed | 🔜 |
+| Scheduled tasks | 🔜 | 🔜 |
+| Backup key pair | ✅ (30 Nov; private key in the password manager) | (the same) |
 
 **`/subsites/api.webweaver.be/` is only a folder** that groups the `*-api.webweaver.be` apps so they share one FTP
 user. `api.webweaver.be` is not a site (it doesn't resolve, checked 30 Nov) and **must never become one**: its document
@@ -97,7 +100,8 @@ copy of each `.env` in the password manager.
 ## 4. The `.env` to the host, then the first release
 
 1. Upload `server/_prd/<target>/.env` as `.env` in the app folder (next to `app/`, **not** in `public/`), through the
-   file manager or `scp` with the super admin account; never over plain FTP.
+   file manager or `scp` with the super admin account; never over plain FTP. Then make it readable for the account
+   only: mode **600** (the file manager uploads it as 644; PHP runs as the account, checked on the test copy).
 2. `scripts/deploy-server.sh --target test --all`: dry run → "Upload?" → upload → migrate → check → audit.
 3. `scripts/deploy-server.sh --target test --guard`: the guard `.htaccess` in `/subsites/api.webweaver.be/` (once for
    all api apps). It checks that the API still answers and takes the file away again if not (a host that doesn't
