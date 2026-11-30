@@ -11,7 +11,7 @@ use Tests\Support\ApiTestCase;
 final class RouteGuardTest extends ApiTestCase
 {
     /** App routes that are public on purpose (R-REL-1). */
-    private const PUBLIC = [];
+    private const PUBLIC = ['GET releases/*'];
 
     public function testEveryAppRouteHasAnIsolationTest(): void
     {
@@ -23,6 +23,21 @@ final class RouteGuardTest extends ApiTestCase
             $this->assertTrue(method_exists(IsolationTest::class, IsolationTest::ROUTES[$key]), "$key: the test named for it doesn't exist");
             if (! in_array($key, self::PUBLIC, true)) {
                 $this->assertContains('bearerAuth', $filters, "$key must be signed in");
+            }
+        }
+    }
+
+    /** Principle 6: without a token every app route answers 401, except the public ones (pgTAP: "anon cannot …"). */
+    public function testAnonymousGetsNothingButReleases(): void
+    {
+        foreach (array_keys($this->appRoutes()) as $key) {
+            [$method, $path] = explode(' ', $key, 2);
+            $response        = $this->api($method, str_replace('*', '00000000-0000-4000-8000-000000000000', $path));
+            if (in_array($key, self::PUBLIC, true)) {
+                $this->assertNotSame(401, $response->response()->getStatusCode(), $key);
+            } else {
+                $this->assertSame(401, $response->response()->getStatusCode(), $key);
+                $this->assertSame('invalid_token', $this->expect($response, 401)['error'], $key);
             }
         }
     }

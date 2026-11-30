@@ -21,6 +21,11 @@ $routes->group('v1', static function (RouteCollection $routes): void {
     // Account and profile (§3). GET /me also before the address is confirmed, so the app can show it.
     $routes->get('me', 'MeController::show', ['filter' => ['bearerAuth', 'throttle:60,60']]);
     $routes->put('me/profile', 'MeController::putProfile', ['filter' => ['bearerAuth', 'verified', 'throttle:20,60']]);
+    // GDPR copy: only signed in, like DELETE /account (no confirmed address or profile needed).
+    $routes->get('account/export', 'MeController::export', ['filter' => ['bearerAuth', 'throttle:5,60,export']]);
+
+    // The update check, public (R-REL-1): 60 per minute per address.
+    $routes->get('releases/(:segment)', 'ReleasesController::show/$1', ['filter' => 'throttle:60,60,releases']);
 
     // Data routes: signed in, confirmed address, a profile.
     $routes->group('', ['filter' => ['bearerAuth', 'verified', 'profile']], static function (RouteCollection $routes): void {
@@ -51,10 +56,12 @@ $routes->group('v1', static function (RouteCollection $routes): void {
         $routes->put('bottles/(:segment)/label/file', 'BottlesController::labelFile/$1', ['filter' => 'throttle:30,60,uploads']);
         $routes->put('bottles/(:segment)/photos/(:segment)/file', 'BottlesController::photoFile/$1/$2', ['filter' => 'throttle:30,60,uploads']);
 
+        // The AI label scan (§8).
+        $routes->post('scan', 'ScanController::scan', ['filter' => 'throttle:10,60,scan']);
+
         // Tastings (§6).
         $routes->put('tastings/(:segment)', 'TastingsController::put/$1', ['filter' => 'throttle:120,60,writes']);
         $routes->delete('tastings/(:segment)', 'TastingsController::delete/$1', ['filter' => 'throttle:120,60,writes']);
     });
 
-    // 🔜 Releases, scan.
 });

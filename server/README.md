@@ -17,7 +17,9 @@ Premium), with one MySQL database of its own. Specs (source of truth): [`../docs
 | Bottles (sync `PUT` with holders and photo manifest, photo uploads, search, delete, "on my list"), tastings; erasers for tastings and bottles | ✅ |
 | Group snapshots (ETag without the signed links), `GET /me/data` (restore), `GET /me/changes` | ✅ |
 | Shared bottles keep their photos after the creator's account is deleted; unused ones cleaned up (`A-BOT-6`, `php spark cask:cleanup`) | ✅ (needs `webweaver-api-core` with `FileStore::release`) |
-| Releases, AI scan, `GET /account/export` | 🔜 |
+| `GET /releases/{platform}` (public), `GET /account/export` | ✅ |
+| AI label scan `POST /scan`: Claude (`claude-opus-5-5`, effort `low`) through the official `anthropic-ai/sdk` with Guzzle, structured output, refusal fallbacks, Premium and 30/day on the server | ✅ (needs `ANTHROPIC_API_KEY` in `.env`) |
+| Nothing left of the API spec; next: hosting (plan step 3) | 🔜 |
 
 ## Running it
 

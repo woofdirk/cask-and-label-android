@@ -10,4 +10,7 @@ return [
     'already_chosen'   => 'Je koos al je gratis groep.',
     'bottle_locked'    => 'Deze fles kan niet meer gewijzigd worden.',
     'bottle_unknown'   => 'Deze fles is niet gekend op de server.',
+    'scan_limit' => 'Je hebt de labelscans van vandaag gebruikt. Probeer het morgen opnieuw.',
+    'scan_timeout' => 'De labelscan duurde te lang. Probeer het opnieuw.',
+    'scan_unavailable' => 'De labelscan is nu niet beschikbaar. Probeer het later opnieuw.',
 ];

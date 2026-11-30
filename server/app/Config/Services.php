@@ -19,6 +19,16 @@ use CodeIgniter\Config\BaseService;
  */
 class Services extends BaseService
 {
+    /** Reads bottle labels for `POST /scan`; tests inject a fake (`Services::injectMock('labelReader', …)`). */
+    public static function labelReader(bool $getShared = true): \App\Libraries\Scan\LabelReader
+    {
+        if ($getShared) {
+            return static::getSharedInstance('labelReader');
+        }
+
+        return new \App\Libraries\Scan\ClaudeLabelReader();
+    }
+
     /*
      * public static function example($getShared = true)
      * {

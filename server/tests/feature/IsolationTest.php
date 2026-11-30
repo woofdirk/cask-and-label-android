@@ -39,6 +39,9 @@ final class IsolationTest extends ApiTestCase
         'GET groups/*/snapshot'           => 'testSnapshotOfAnotherGroupAnswersLikeMissing',
         'GET me/data'                     => 'testMyDataHasOnlyMineAndMyList',
         'GET me/changes'                  => 'testMyChangesHaveOnlyMine',
+        'POST scan'                       => 'testScanIsOnlyAboutMe',
+        'GET account/export'              => 'testExportHasOnlyMine',
+        'GET releases/*'                  => 'testReleasesTellNothingAboutAnyone',
         'PUT tastings/*'                  => 'testTastingsOnlyMineAndOnlyMyGroups',
         'DELETE tastings/*'               => 'testTastingsOnlyMineAndOnlyMyGroups',
     ];
@@ -310,5 +313,47 @@ final class IsolationTest extends ApiTestCase
         $expected = [$this->c->f4, $this->c->f5, $this->c->t1];
         sort($expected);
         $this->assertSame($expected, $ids, 'not bob\'s delete marker of t2');
+    }
+
+    // ------------------------------------------------------------------ scan, export, releases
+
+    /** P-4: a scan uses only my own Premium and my own daily count; it stores nothing. */
+    public function testScanIsOnlyAboutMe(): void
+    {
+        $this->giveTrial($this->c->bob);
+        \Config\Services::injectMock('labelReader', new \Tests\Support\FakeLabelReader(['name' => ['value' => 'X', 'confidence' => 1]]));
+        try {
+            $this->assertSame('premium_required', $this->expect($this->upload('scan', TestJpeg::bytes(), $this->tokenFor($this->c->alice), null, 'POST'), 403)['error'], 'bob\'s trial isn\'t alice\'s');
+            $this->expect($this->upload('scan', TestJpeg::bytes(), $this->tokenFor($this->c->bob), null, 'POST'), 200);
+        } finally {
+            \Config\Services::resetSingle('labelReader');
+        }
+
+        $db = db_connect();
+        $this->assertSame(1, (int) $db->table('usage_counters')->where('user_id', $this->c->bob)->get()->getRowArray()['used']);
+        $this->assertSame(0, $db->table('usage_counters')->where('user_id', $this->c->alice)->countAllResults());
+        $this->assertSame(0, $db->table('files')->countAllResults(), 'the photo isn\'t kept');
+    }
+
+    /** The export has my data only: nothing of group B for alice, no other member's tastings of my groups. */
+    public function testExportHasOnlyMine(): void
+    {
+        $json = (string) $this->api('GET', 'account/export', [], $this->tokenFor($this->c->alice))->response()->getBody();
+
+        foreach ([$this->c->t2, $this->c->t3, $this->c->t5, $this->c->f2, $this->c->groupB, 'Carol', 'Groep B'] as $notMine) {
+            $this->assertStringNotContainsString($notMine, $json);
+        }
+        $this->assertStringContainsString($this->c->t1, $json);
+    }
+
+    /** R-REL-1: public, and only about app versions. */
+    public function testReleasesTellNothingAboutAnyone(): void
+    {
+        db_connect()->table('app_releases')->insert([
+            'platform' => 'android', 'latest_build' => 2, 'latest_version' => '0.2', 'minimum_build' => 1, 'updated_at' => '2026-11-30 12:00:00',
+        ]);
+        $body = $this->expect($this->api('GET', 'releases/android'), 200);
+
+        $this->assertSame(['latestBuild', 'latestVersion', 'minimumBuild', 'message', 'updateUrl', 'updatedAt'], array_keys($body));
     }
 }

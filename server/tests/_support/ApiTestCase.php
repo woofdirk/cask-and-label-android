@@ -49,7 +49,7 @@ abstract class ApiTestCase extends CIUnitTestCase
     }
 
     /** A raw JPEG `PUT` (photo files), with its announced SHA-256 (default: the right one). */
-    protected function upload(string $path, string $bytes, string $token, ?string $sha256 = null): TestResponse
+    protected function upload(string $path, string $bytes, string $token, ?string $sha256 = null, string $method = 'PUT'): TestResponse
     {
         Services::injectMock('currentUser', new CurrentUser());
         // A fresh response per request, as on the host (the shared one would keep headers like ETag).
@@ -60,7 +60,7 @@ abstract class ApiTestCase extends CIUnitTestCase
             return $this->withHeaders([
                 'Accept-Language' => 'en', 'Content-Type' => 'image/jpeg', 'Authorization' => 'Bearer ' . $token,
                 'X-Content-SHA256' => $sha256 ?? hash('sha256', $bytes),
-            ])->withBody($bytes)->call('PUT', 'v1/' . $path);
+            ])->withBody($bytes)->call($method, 'v1/' . $path);
         } finally {
             $this->requestBody = '';
             $this->headers     = [];

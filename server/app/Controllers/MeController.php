@@ -2,6 +2,7 @@
 
 namespace App\Controllers;
 
+use App\Libraries\AccountExport;
 use App\Libraries\Failure;
 use App\Libraries\MyData;
 use App\Libraries\PremiumRules;
@@ -70,6 +71,18 @@ class MeController extends AppController
         $page  = (new MyData($this->visibility()))->changes(is_string($since) ? $since : null);
 
         return $page === null ? $this->fail(410, 'reset_required') : $this->json($page);
+    }
+
+    /** `GET /account/export`: a JSON file of everything about me. Only signed in: always possible, like deleting. */
+    public function export(): ResponseInterface
+    {
+        $body = json_encode((new AccountExport($this->visibility()))->build(), JSON_PRETTY_PRINT | JSON_UNESCAPED_SLASHES | JSON_UNESCAPED_UNICODE);
+
+        return $this->response->setStatusCode(200)
+            ->setContentType('application/json', 'UTF-8')
+            ->setHeader('Content-Disposition', 'attachment; filename="cask-and-label-export-' . gmdate('Y-m-d') . '.json"')
+            ->setHeader('Cache-Control', 'no-store')
+            ->setBody((string) $body);
     }
 
     /** `{groupId}`: P-3. */

@@ -15,4 +15,14 @@ class CaskAndLabel extends BaseConfig
 
     /** P-4: AI label scans per account per day (Europe/Brussels days), with Premium or the trial. */
     public int $aiScansPerDay = 30;
+
+    /**
+     * The AI label scan (02-api.md §8): the Claude model and its effort. Reading a label is plain extraction, so `low`
+     * effort; the key is ANTHROPIC_API_KEY in .env. Per value also in .env (`caskandlabel.scanModel = …`).
+     */
+    public string $scanModel  = 'claude-opus-5-5';
+    public string $scanEffort = 'low';
+
+    /** One attempt, no retries: the phone has an answer (or `504 scan_timeout`) within 30 s. */
+    public int $scanTimeoutSeconds = 25;
 }

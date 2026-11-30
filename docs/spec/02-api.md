@@ -68,7 +68,7 @@ Three ways in; each gives the same kind of session.
 
 ## 3. Account and profile
 
-✅ **Built 30 Nov** (`server/`): all calls of this section except `GET /account/export`. `profile` is `{displayName, adultConfirmedAt}`. `GET /me/data` takes `limit` 1–500 (default 100); a cursor it can't read answers `422`.
+✅ **Built 30 Nov** (`server/`): all calls of this section. `GET /account/export` needs only a sign-in (no confirmed address or profile), like `DELETE /account`; it also lists the invite codes I made and the bottles on my list. `profile` is `{displayName, adultConfirmedAt}`. `GET /me/data` takes `limit` 1–500 (default 100); a cursor it can't read answers `422`.
 
 | Call | Body | Answer | Notes |
 |---|---|---|---|
@@ -214,7 +214,7 @@ making it private again reaches the server, as iOS does today). `scoreHalfSteps`
 | `POST /premium/trial` | `{startedAt?}` | `200 {premium}` | `P-5`: once per account. `startedAt`: a trial begun on the phone before signing in keeps its end (at most 30 days back; a time in the future counts as now). `409 trial_used`, `409 already_premium`, `422 invalid_field`. Needs a confirmed address. 10/min |
 | `POST /premium/apple` | `{signedTransaction}` | `200 {premium}` | iOS, after a purchase or "Herstel aankopen", and when the app starts with an active subscription. The server checks the StoreKit 2 JWS (Apple's certificate chain), the app ID and the product. It binds the original transaction to this account: StoreKit's `appAccountToken` is set to the user ID at purchase (🔜 iOS change). One subscription serves one account at a time: the account in `appAccountToken` wins; a purchase without it goes to the first account that brings it. Sandbox transactions (TestFlight, App Review) count too. `409 claimed_by_other_account`, `422 purchase_invalid`. 10/min |
 | `POST /premium/google` | `{purchaseToken, productId}` | `200 {premium}` | Android, the same moments. The server asks Google (Play Developer API, `subscriptionsv2.get`, with a service account) and binds it to the account (`obfuscatedAccountId` = user ID at purchase). It also **acknowledges** the purchase, so the app doesn't have to (Google refunds it otherwise after 3 days). On hold or paused counts as no Premium. Same errors, and `503 store_unavailable` when Google doesn't answer (try again later). 10/min |
-| `POST /scan` | JPEG (the label), header `X-Content-SHA256` | `200 {result}` | `P-4`: `403 premium_required`; `429 scan_limit` (30 per day per account, `Retry-After` until midnight Europe/Brussels). At most 5 MB. Timeout 30 s → `504 scan_timeout` (doesn't count). 10/min |
+| `POST /scan` | JPEG (the label), header `X-Content-SHA256` | `200 {result, confidence}` | `P-4`: `403 premium_required`; `429 scan_limit` (30 per day per account, `Retry-After` until midnight Europe/Brussels). At most 5 MB. Timeout 30 s → `504 scan_timeout`; the AI service busy or down → `503 scan_unavailable` (neither counts). 10/min |
 
 **premium:**
 ```json
@@ -244,13 +244,19 @@ making it private again reaches the server, as iOS does today). `scoreHalfSteps`
 - The photo isn't kept after the scan. Only the scan count is stored (per account per day, for `P-4`).
 - The Claude API key is only in the server's `.env`. The privacy policy names Anthropic as a processor for label
   photos (already agreed).
+- ✅ **Built 30 Nov** (`server/`): `claude-opus-5-5` at effort `low` (plain extraction; both in config), with
+  structured output (a fixed JSON schema: every field as `{value, confidence}`), server-side refusal fallbacks
+  (`fallbacks: "default"`), one attempt with a 25 s timeout. Fields read: name, brand, distillery, kind, country (in
+  Dutch), region, place, ageYears, vintage, founded, abv, volumeCl, peated, caskTypes, caskDetails, features,
+  flavorWords, labelText. Every value passes the same checks as `PUT /bottles`; the rest is left out. `result` has
+  only what was found; `confidence` the same keys, 0–1. Each scan's token use is in the server log (`scan model=…`).
 - 🔜 Later: the catalog step ("eens herkend … is de volgende scan gratis"), for example a lookup by barcode first.
 
 ## 9. Public calls (core)
 
 | Call | Answer | Limits |
 |---|---|---|
-| `GET /releases/{platform}` (`ios` or `android`) | `200 {latestBuild, latestVersion, minimumBuild, message, updateUrl}` | 60/min per IP. `R-REL-1`. Changed by the deploy script or directly in the database (`R-REL-2`) |
+| `GET /releases/{platform}` (`ios` or `android`) | `200 {latestBuild, latestVersion, minimumBuild, message, updateUrl, updatedAt}`; `404` while the platform has no row | 60/min per IP. `R-REL-1`. Changed by the deploy script or directly in the database (`R-REL-2`). ✅ Built 30 Nov |
 | `GET /version` | `200 {server, build, deployedAt, api: "v1"}` | 60/min per IP. As WoofPilot |
 | `GET /files/{fileId}?exp=&sig=` | the JPEG | signed links, section 7 |
 | `POST /system/migrate` | runs migrations | header `X-Migrate-Secret`. Not for the apps (as WoofPilot) |
@@ -285,6 +291,7 @@ nightly backups) run from the host's crontab as `php spark …` commands, not ov
 | `bottle_unknown`, `hash_mismatch`, `invalid_file` | 422 | see sections 5 and 6; `invalid_file`: not a JPEG (checked by its content) |
 | `rate_limited`, `scan_limit` | 429 | with `Retry-After` |
 | `scan_timeout` | 504 | the AI scan took too long; try again |
+| `scan_unavailable` | 503 | the AI service is busy or down; try again later (the scan doesn't count) |
 | `server_error` | 500 | logged with an ID that the message shows, for support |
 
 ## 11. What iOS calls today, and what replaces it

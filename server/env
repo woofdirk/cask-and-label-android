@@ -35,5 +35,9 @@ email.fromName = 'Cask & Label'
 # Sign in with Apple (revoking at account deletion): path of the .p8 key, outside the web folder.
 # APPLE_SIGNIN_KEY_FILE = /path/outside/public/AuthKey_XXXXXXXXXX.p8
 
+# AI label scan (POST /v1/scan): the Claude API key. Only here, never in git or the apps. Without it, scans answer
+# 503 scan_unavailable. Model and effort: Config\CaskAndLabel (caskandlabel.scanModel, caskandlabel.scanEffort).
+# ANTHROPIC_API_KEY = sk-ant-...
+
 # Google Play (Premium): the service account's JSON key, outside the web folder.
 # GOOGLE_PLAY_SERVICE_ACCOUNT_FILE = /path/outside/public/play-service-account.json

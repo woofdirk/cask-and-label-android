@@ -10,4 +10,7 @@ return [
     'already_chosen'   => 'You already chose your free group.',
     'bottle_locked'    => 'This bottle can no longer be changed.',
     'bottle_unknown'   => 'This bottle is not known on the server.',
+    'scan_limit' => "You've used today's label scans. Try again tomorrow.",
+    'scan_timeout' => 'The label scan took too long. Try again.',
+    'scan_unavailable' => 'The label scan is not available right now. Try again later.',
 ];
