@@ -23,6 +23,10 @@ class WebweaverCore extends CoreConfig
     /** @var list<string> */
     public array $appleAudiences = ['be.webweaver.apps.caskandlabel.ios'];
 
+    /** Sign in with Apple: revoking at account deletion (the key file is APPLE_SIGNIN_KEY_FILE in .env). Not secret. */
+    public string $appleTeamId = '2TVGZQ4JXN';
+    public string $appleKeyId  = 'W7S2V32529';
+
     /** 🔜 the web client id the Android app passes as `serverClientId`. @var list<string> */
     public array $googleAudiences = [];
 
