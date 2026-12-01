@@ -178,8 +178,11 @@ new cursor). These rows are all mine, so nothing leaks. (✅ built in the core, 
   This replaces the first idea, "the cursor with a 2-second overlap": with pages, an overlap could hand out the same
   page forever when more than one page of rows was stored within 2 seconds, for example after "Bewaar op mijn
   account".
-- On the phone: a server row wins when its `edited_at` is newer than the phone's copy, **except while a change for
-  that row is still in the queue**. Then the phone waits until it's sent, and section 4 decides.
+- On the phone: a server row wins unless its `edited_at` is **older** than the phone's copy, **except while a change
+  for that row is still in the queue**. Then the phone waits until it's sent, and section 4 decides. An **equal**
+  `edited_at` takes the server's row: the server also changes rows without an edit, and those come through the
+  feed with the old `edited_at` (leaving a group with `keepAsPrivate` makes my tastings in it private). Found in the
+  Android test of 1 Dec; iOS needs the same rule.
 - A cursor older than the delete markers' retention (section 7) → `410 reset_required` → the phone does a restore.
 - An uploaded photo moves its bottle in the feed, so the other device fetches the file.
 - 🔜 Not yet in the feed: putting **someone else's** bottle on my list (or off it). Until then the other device sees it
@@ -222,15 +225,18 @@ config, and change after we see real use.
 
 | Part | iOS | Android |
 |---|---|---|
-| Queue logic (kinds, order, refusals) | ✅ `CaskCore.SyncQueue`, stays; only the transport changes (`AccountSync`, `AutoSync`) | 🔜 the same logic in Kotlin, with unit tests mirroring `SyncQueueTests`; stored like WoofPilot's `CloudSync` (JSON file per account) or in Room |
-| Sending in the background | ✅ on network back, app opened, each change | 🔜 the same, plus `JobScheduler` with backoff |
-| Photos once (`sha256`) | 🔜 new | 🔜 new |
-| Snapshots with ETag | 🔜 replaces the full `select` of shared tastings | 🔜 new (0.1 is online only today) |
-| Restore | ✅ stays, new endpoint | 🔜 new |
-| Changes from other devices (section 6) | 🔜 new | 🔜 new |
+| Queue logic (kinds, order, refusals) | ✅ `CaskCore.SyncQueue`, stays; only the transport changes (`AccountSync`, `AutoSync`) | ✅ 1 Dec: `core/SyncQueue.kt` with `SyncQueueTest` mirroring `SyncQueueTests`; stored as JSON per account (`files/accounts/<id>/data.json`, like WoofPilot's `CloudSync`) |
+| Sending in the background | ✅ on network back, app opened, each change | ✅ 1 Dec: the same, plus `SyncJob` (`JobScheduler`, any network, exponential backoff from 30 s, survives a restart) |
+| Photos once (`sha256`) | 🔜 new | ✅ 1 Dec: kept by `sha256` in `files/photos/`, sent only when `upload` asks, downloaded once |
+| Snapshots with ETag | 🔜 replaces the full `select` of shared tastings | ✅ 1 Dec: kept in `groups.json`, not asked when `GET /groups` has the same `etag` |
+| Restore | ✅ stays, new endpoint | ✅ 1 Dec: automatic once per account on the phone |
+| Changes from other devices (section 6) | 🔜 new | ✅ 1 Dec |
 
-The Android 0.1 app has no local database yet. It gets the phone-as-working-copy model from the start, against this
-API, with no Supabase step in between.
+Android (1 Dec): checked on the emulator against the Docker server: restore on an empty phone; a cold start with no
+network and the server stopped; a new bottle with label photo, a tasting and a delete saved offline; the app killed,
+then the network back → the job sent all three (photo included) without the app being opened; an edit from a second
+session arrived through `/me/changes`; a tasting shared with a group left meanwhile → `403 not_a_member`, parked in
+Settings → Gegevens, dropped, the phone kept its copy.
 
 ## 11. Tests
 

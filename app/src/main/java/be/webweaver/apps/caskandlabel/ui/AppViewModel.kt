@@ -7,9 +7,17 @@ import be.webweaver.apps.caskandlabel.data.ApiException
 import be.webweaver.apps.caskandlabel.data.Connectivity
 import be.webweaver.apps.caskandlabel.data.GroupSummary
 import be.webweaver.apps.caskandlabel.data.ProfileRow
+import be.webweaver.apps.caskandlabel.core.SyncQueue
 import be.webweaver.apps.caskandlabel.data.Repository
+import be.webweaver.apps.caskandlabel.data.Sync
 import be.webweaver.apps.caskandlabel.data.TastingRow
+import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.drop
+import kotlinx.coroutines.flow.filter
+import kotlinx.coroutines.flow.flatMapLatest
+import kotlinx.coroutines.flow.flowOf
+import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
@@ -27,7 +35,11 @@ sealed interface AppState {
     data class Ready(val profile: ProfileRow) : AppState
 }
 
-/** Session, profile, groups and visible tastings, shared by all screens; everything comes from the server. */
+/**
+ * Session, profile, groups and visible tastings, shared by all screens. Everything shown comes from the phone's
+ * working copy; a sync round (docs/spec/03-sync.md) sends my changes and brings down what changed.
+ */
+@OptIn(ExperimentalCoroutinesApi::class)
 class AppViewModel(app: Application) : AndroidViewModel(app) {
     private val _state = MutableStateFlow<AppState>(AppState.Loading)
     val state: StateFlow<AppState> = _state.asStateFlow()
@@ -35,11 +47,18 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
     val online: StateFlow<Boolean> = Connectivity.online(app)
         .stateIn(viewModelScope, SharingStarted.Eagerly, Connectivity.isOnline(app))
 
-    private val _groups = MutableStateFlow<List<GroupSummary>>(emptyList())
-    val groups: StateFlow<List<GroupSummary>> = _groups.asStateFlow()
+    init {
+        Repository.init(app)
+    }
 
-    private val _tastings = MutableStateFlow<List<TastingRow>>(emptyList())
-    val tastings: StateFlow<List<TastingRow>> = _tastings.asStateFlow()
+    val groups: StateFlow<List<GroupSummary>> = Repository.groups.stateIn(viewModelScope, SharingStarted.Eagerly, emptyList())
+
+    val tastings: StateFlow<List<TastingRow>> = Repository.tastings.stateIn(viewModelScope, SharingStarted.Eagerly, emptyList())
+
+    /** What still waits to go up, and what the server refused (Settings → Gegevens). */
+    val queue: StateFlow<SyncQueue> = Repository.store
+        .flatMapLatest { s -> s?.data?.map { it.queue } ?: flowOf(SyncQueue()) }
+        .stateIn(viewModelScope, SharingStarted.Eagerly, SyncQueue())
 
     private val _loading = MutableStateFlow(false)
     val loading: StateFlow<Boolean> = _loading.asStateFlow()
@@ -51,33 +70,42 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
     val pendingJoinCode = MutableStateFlow<String?>(null)
 
     init {
-        Repository.init(app)
         viewModelScope.launch {
             Repository.signedIn.collect { signedIn ->
-                if (signedIn) {
-                    loadProfile()
-                } else {
-                    _groups.value = emptyList()
-                    _tastings.value = emptyList()
-                    _state.value = AppState.SignedOut
-                }
+                if (signedIn) loadProfile() else _state.value = AppState.SignedOut
             }
+        }
+        // The network is back: send what waits and fetch what changed.
+        viewModelScope.launch {
+            online.drop(1).filter { it }.collect { if (_state.value is AppState.Ready) refresh() }
+        }
+    }
+
+    private fun stateOf(me: be.webweaver.apps.caskandlabel.data.Me): AppState {
+        val profile = me.profile
+        return when {
+            !me.user.verified -> AppState.NeedsVerification
+            profile == null -> AppState.NeedsProfile
+            else -> AppState.Ready(profile)
         }
     }
 
     private suspend fun loadProfile() {
-        try {
-            val me = Repository.me()
-            val profile = me.profile
-            _state.value = when {
-                !me.user.verified -> AppState.NeedsVerification
-                profile == null -> AppState.NeedsProfile
-                else -> AppState.Ready(profile)
+        // Offline-first: open with what the phone kept, then ask the server.
+        Repository.cachedMe()?.let { cached ->
+            if (_state.value == AppState.Loading || _state.value == AppState.SignedOut) {
+                _state.value = stateOf(cached)
+                if (_state.value is AppState.Ready) refresh()
             }
+        }
+        try {
+            val wasReady = _state.value is AppState.Ready
+            _state.value = stateOf(Repository.me())
             _error.value = null
-            if (_state.value is AppState.Ready) refresh()
+            if (_state.value is AppState.Ready && !wasReady) refresh()
         } catch (e: Exception) {
             if (e is ApiException && e.status == 401) return // signed out: signedIn takes care of it
+            if (e is java.io.IOException && _state.value is AppState.Ready) return // offline: the kept copy is shown
             _error.value = errorMessage(getApplication(), e)
             if (_state.value == AppState.Loading) _state.value = AppState.NeedsProfile
         }
@@ -140,21 +168,32 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
         }
     }
 
+    /** A sync round: up, then down. A failure keeps what the phone has and says so. */
     fun refresh() {
         viewModelScope.launch {
             _loading.value = true
             try {
-                val groups = Repository.groups()
-                _groups.value = groups
-                _tastings.value = Repository.visibleTastings(groups)
-                _error.value = null
-            } catch (e: Exception) {
-                _error.value = errorMessage(getApplication(), e)
+                val failure = Sync.round(pull = true).failure
+                _error.value = when {
+                    failure == null -> null
+                    failure is ApiException && failure.status == 401 -> null
+                    failure is java.io.IOException -> getApplication<Application>().getString(be.webweaver.apps.caskandlabel.R.string.sync_offline)
+                    else -> errorMessage(getApplication(), failure)
+                }
             } finally {
                 _loading.value = false
             }
         }
     }
+
+    /** The app comes to the front (docs/spec/03-sync.md §3: a round then). */
+    fun onForeground() {
+        if (_state.value is AppState.Ready) refresh()
+    }
+
+    fun retry(item: SyncQueue.Item) { viewModelScope.launch { Repository.retry(item) } }
+
+    fun drop(item: SyncQueue.Item) { viewModelScope.launch { Repository.drop(item) } }
 
     /** Runs a server action, refreshes on success, and reports a readable error otherwise. */
     fun run(action: suspend () -> Unit, onDone: () -> Unit = {}, onError: (String) -> Unit) {
@@ -171,5 +210,5 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
 
     fun signOut() { viewModelScope.launch { Repository.signOut() } }
 
-    fun groupName(id: String?): String? = id?.let { gid -> _groups.value.firstOrNull { it.id == gid }?.name }
+    fun groupName(id: String?): String? = id?.let { gid -> groups.value.firstOrNull { it.id == gid }?.name }
 }

@@ -111,10 +111,8 @@ data class Bottle(
     val holders: List<Holder> = emptyList(),
     val labelPhoto: PhotoLink? = null,
     val photos: List<BottlePhoto> = emptyList(),
-) {
-    /** The front label's signed link, if the server has the file. */
-    val labelPhotoUrl: String? get() = labelPhoto?.url
-}
+    val editedAt: String? = null,
+)
 
 /** A tasting as the API returns it; in a group snapshot it also carries the taster's name and the bottle's. */
 @Serializable
@@ -131,6 +129,7 @@ data class Tasting(
     val pricePaidEur: Double? = null,
     val tastedAt: String,
     val displayName: String? = null,
+    val editedAt: String? = null,
 )
 
 /** `GET /groups/{id}/snapshot` (docs/spec/03-sync.md §5). */
@@ -153,6 +152,8 @@ data class TastingRow(
     val bottle: Bottle?,
     val displayName: String?,
     val groupName: String?,
+    /** The label photo for the image loader: the file kept on the phone, else its signed link. */
+    val labelPhoto: String?,
 )
 
 /** A new tasting as the form makes it; `groupId` null means private. The server sets the owner itself. */
@@ -189,6 +190,7 @@ data class TastingPut(
 @Serializable
 data class Sha(val sha256: String)
 
+/** `PUT /bottles/{id}`: the full writable state (docs/spec/02-api.md §5); a field left out would be emptied. */
 @Serializable
 data class BottlePut(
     val name: String,
@@ -198,19 +200,43 @@ data class BottlePut(
     val country: String?,
     val region: String?,
     val ageYears: Int?,
+    val vintage: Int?,
     val abv: Double?,
     val volumeCl: Double?,
     val caskTypes: List<String>,
+    val caskDetails: List<String>,
     val features: List<String>,
     val peated: Boolean?,
     val flavorProfile: String?,
-    val visibility: String = "groups",
+    val flavorWords: List<String>,
+    val description: String?,
+    val barcode: String?,
+    val labelText: String?,
+    val place: String?,
+    val founded: Int?,
+    val owner: String?,
+    val website: String?,
+    val articleUrl: String?,
+    val sources: List<String>,
+    val visibility: String,
     val holders: List<String>,
     val labelPhoto: Sha?,
-    val photos: List<BottlePhoto> = emptyList(),
+    val photos: List<PhotoPut>,
     val editedAt: String,
 )
 
+@Serializable
+data class PhotoPut(val id: String, val kind: String, val text: String?, val sha256: String)
+
 /** The answer of `PUT /bottles/{id}`: what to upload next ("label", photo ids). */
 @Serializable
-data class BottlePutAnswer(val bottle: Bottle, val upload: List<String> = emptyList(), val ignored: List<String> = emptyList())
+data class BottlePutAnswer(
+    val bottle: Bottle,
+    val upload: List<String> = emptyList(),
+    val ignored: List<String> = emptyList(),
+    val stale: Boolean = false,
+)
+
+/** The answer of `PUT /tastings/{id}`; `stale` = the server has a newer edit (its row comes back). */
+@Serializable
+data class TastingPutAnswer(val tasting: Tasting, val stale: Boolean = false)

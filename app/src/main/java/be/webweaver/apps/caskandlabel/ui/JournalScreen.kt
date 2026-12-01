@@ -58,7 +58,7 @@ import be.webweaver.apps.caskandlabel.data.TastingRow
 
 fun TastingRow.toJournal(title: String) = JournalTasting(
     id = id, bottleId = bottleId, bottleTitle = title, userId = userId, groupId = groupId,
-    scoreHalfSteps = scoreHalfSteps, tastedAt = parseInstant(tastedAt), labelPhotoPath = bottle?.labelPhotoUrl,
+    scoreHalfSteps = scoreHalfSteps, tastedAt = parseInstant(tastedAt), labelPhotoPath = labelPhoto,
     flavorProfile = bottle?.flavorProfile, caskTypes = bottle?.caskTypes.orEmpty(),
 )
 
@@ -104,7 +104,7 @@ fun JournalScreen(vm: AppViewModel, online: Boolean, onBottle: (String) -> Unit,
             )
         },
         floatingActionButton = {
-            if (online) ExtendedFloatingActionButton(onClick = onNewTasting, icon = { Icon(Icons.Filled.Add, null) },
+            ExtendedFloatingActionButton(onClick = onNewTasting, icon = { Icon(Icons.Filled.Add, null) },
                 text = { Text(stringResource(R.string.new_tasting)) })
         },
     ) { padding ->

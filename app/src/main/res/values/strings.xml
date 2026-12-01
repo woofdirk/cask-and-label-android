@@ -6,7 +6,29 @@
     <string name="tab_groups">Groepen</string>
     <string name="tab_settings">Instellingen</string>
 
-    <string name="offline_banner">Geen verbinding. Zonder internet kan je niets bekijken of bewaren.</string>
+    <string name="offline_banner">Geen verbinding. Wat je bewaart, gaat later mee naar je account.</string>
+    <string name="sync_offline">Geen verbinding met de server. Je ziet de laatst bewaarde gegevens.</string>
+    <string name="data_title">Gegevens</string>
+    <string name="data_all_sent">Alles staat op je account.</string>
+    <plurals name="data_waiting">
+        <item quantity="one">1 wijziging wacht om naar je account te gaan.</item>
+        <item quantity="other">%d wijzigingen wachten om naar je account te gaan.</item>
+    </plurals>
+    <string name="data_send_now">Nu versturen</string>
+    <string name="data_refused">Niet aanvaard door de server</string>
+    <string name="data_refused_footer">Deze wijzigingen staan op deze telefoon, maar niet op je account.</string>
+    <string name="data_retry">Opnieuw proberen</string>
+    <string name="data_drop">Laten vallen</string>
+    <string name="data_drop_confirm">Deze wijziging niet meer versturen? Ze blijft op deze telefoon.</string>
+    <string name="data_item_bottle">Fles %1$s</string>
+    <string name="data_item_tasting">Tasting van %1$s</string>
+    <string name="data_item_delete_tasting">Tasting verwijderen</string>
+    <string name="data_item_delete_bottle">Fles verwijderen</string>
+    <string name="data_item_leave_bottle">Fles van je lijst halen</string>
+    <plurals name="sign_out_waiting">
+        <item quantity="one">1 wijziging is nog niet verstuurd. Ze blijft op deze telefoon en gaat mee als je opnieuw aanmeldt met dit account.</item>
+        <item quantity="other">%d wijzigingen zijn nog niet verstuurd. Ze blijven op deze telefoon en gaan mee als je opnieuw aanmeldt met dit account.</item>
+    </plurals>
     <string name="error_offline">Geen verbinding met de server. Controleer je internet en probeer opnieuw.</string>
     <string name="error_wrong_login">E-mailadres of wachtwoord klopt niet.</string>
     <string name="error_not_confirmed">Bevestig eerst je e-mailadres via de mail die we stuurden.</string>

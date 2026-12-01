@@ -31,10 +31,15 @@ Plan: Dropbox `Woofpilot/decisions/2026-11-28-webweaver-api-plan.md`. No new Sup
 
 ## What is in it (0.1)
 
-Everything is online only (no local database yet; the offline outbox of `docs/spec/03-sync.md` is next): the
-server decides what you see (its visibility layer); the app filters only for display.
+**Offline-first** (`docs/spec/03-sync.md`): the phone keeps a working copy per account (`files/accounts/<id>/`,
+JSON) and everything is shown from it; the server decides what comes down (its visibility layer). Saving a tasting
+or bottle and deleting a tasting work without a connection: the change goes into a queue (`core/SyncQueue`, as iOS
+`CaskCore.SyncQueue`) and a sync round (`data/Sync`) sends it when the app opens or comes to the front, the network
+comes back, after each change, and from `SyncJob` in the background. A round then pulls: a restore once, my changes
+from other devices (`/me/changes`), the group snapshots (with ETag), missing label photos (kept by SHA-256).
+Groups, invites, the profile and signing in stay online only.
 
-- **Account**: create an account / sign in with e-mail + password (≥ 8 chars), session kept on the device;
+- **Account**: create an account / sign in with e-mail + password (≥ 10 chars), session kept on the device;
   first sign-in asks your display name + 18+ confirmation and creates the `profiles` row; rename; sign out.
 - **Journal**: one row per bottle (label photo, flavour profile, cask types, group labels, average score,
   number of tastings) with your own tastings and those shared with your groups; search, group chips
@@ -54,7 +59,8 @@ server decides what you see (its visibility layer); the app filters only for dis
 - **Links**: `caskandlabel://join/<code>` opens the join dialog.
 - **Account**: a new e-mail account confirms its address with the 8-character code from the mail
   (`VerifyScreen`). The session token is kept encrypted with an Android Keystore key.
-- **No connection**: a banner, and saving is disabled.
+- **No connection**: a banner; you see what the phone kept and can still save. **Settings → Gegevens** shows how
+  many changes wait, and the ones the server refused, with "Opnieuw proberen" and "Laten vallen".
 - **Parity logic** in `core/` with unit tests: `Score` (half steps 2–20, "7,5"), `BottleTitle` (age in the
   title), `Vocabulary` (same lists and flavour-profile rule as `CaskCore`), `InviteCode`, `Journal` (rows per
   bottle, group scope, search, sort).

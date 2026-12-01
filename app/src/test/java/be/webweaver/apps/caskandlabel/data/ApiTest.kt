@@ -146,7 +146,7 @@ class ApiTest {
                          "photos":[{"id":"p1","kind":"back","text":null,"sha256":"bb","url":null,"urlExpiresAt":null}]}]}""")
         assertEquals("Bob", snapshot.tastings.single().displayName)
         assertEquals(43.0, snapshot.bottles.single().abv)
-        assertEquals("https://x/v1/files/f?exp=1&sig=s", snapshot.bottles.single().labelPhotoUrl)
+        assertEquals("https://x/v1/files/f?exp=1&sig=s", snapshot.bottles.single().labelPhoto?.url)
 
         val me = json.decodeFromString(Me.serializer(), """
             {"user":{"id":"u1","email":"erik@example.com","verified":false,"providers":["password"]},

@@ -39,8 +39,15 @@ class SessionStore(context: Context) {
         prefs.edit().putString(KEY_TOKEN, stored).apply()
     }
 
+    /** The signed-in account's id (not secret): its working copy opens without a connection. */
+    fun userId(): String? = prefs.getString(KEY_USER, null)
+
+    fun writeUserId(id: String) {
+        prefs.edit().putString(KEY_USER, id).apply()
+    }
+
     fun clear() {
-        prefs.edit().remove(KEY_TOKEN).apply()
+        prefs.edit().remove(KEY_TOKEN).remove(KEY_USER).apply()
     }
 
     private fun key(): SecretKey {
@@ -61,6 +68,7 @@ class SessionStore(context: Context) {
         const val KEYSTORE = "AndroidKeyStore"
         const val ALIAS = "cask-and-label-session"
         const val KEY_TOKEN = "token"
+        const val KEY_USER = "user"
         const val TRANSFORMATION = "AES/GCM/NoPadding"
     }
 }

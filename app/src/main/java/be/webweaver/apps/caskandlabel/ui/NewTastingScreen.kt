@@ -77,6 +77,7 @@ import be.webweaver.apps.caskandlabel.R
 import be.webweaver.apps.caskandlabel.core.Score
 import be.webweaver.apps.caskandlabel.core.Vocabulary
 import be.webweaver.apps.caskandlabel.data.Photos
+import be.webweaver.apps.caskandlabel.data.Repository
 import java.time.Instant
 import java.time.LocalDateTime
 import java.time.ZoneId
@@ -138,7 +139,7 @@ private fun ChooseBottle(vm: NewTastingViewModel) {
         LazyColumn(Modifier.fillMaxSize()) {
             items(vm.results, key = { it.id }) { b ->
                 ListItem(
-                    leadingContent = { LabelPhoto(b.labelPhotoUrl, 44.dp) },
+                    leadingContent = { LabelPhoto(Repository.labelPhoto(b), 44.dp) },
                     headlineContent = { Text(bottleTitle(context, b)) },
                     supportingContent = { Text(listOfNotNull(b.brand, factsLine(context, b).ifEmpty { null }).joinToString(" · ")) },
                     modifier = Modifier.clickable { vm.choose(b) },
@@ -287,7 +288,7 @@ private fun TastingForm(vm: NewTastingViewModel, app: AppViewModel, online: Bool
             color = MaterialTheme.colorScheme.onSurfaceVariant)
         ErrorText(vm.error)
         Button(
-            enabled = online && !vm.saving && NewTastingViewModel.parseDoubleOrBlank(vm.price) != false,
+            enabled = !vm.saving && NewTastingViewModel.parseDoubleOrBlank(vm.price) != false,
             onClick = { vm.save(onSaved) }, modifier = Modifier.fillMaxWidth(),
         ) { Text(stringResource(R.string.save)) }
         if (vm.saving) CircularProgressIndicator(Modifier.align(Alignment.CenterHorizontally))

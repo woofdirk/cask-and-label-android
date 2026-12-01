@@ -208,7 +208,7 @@ fun GroupDetailScreen(
             )
         },
         floatingActionButton = {
-            if (online && group != null) ExtendedFloatingActionButton(onClick = { onNewTasting(groupId) },
+            if (group != null) ExtendedFloatingActionButton(onClick = { onNewTasting(groupId) },
                 icon = { Icon(Icons.Filled.Add, null) }, text = { Text(stringResource(R.string.new_tasting)) })
         },
     ) { padding ->

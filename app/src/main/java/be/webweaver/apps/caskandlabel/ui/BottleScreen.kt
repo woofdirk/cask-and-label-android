@@ -68,7 +68,7 @@ fun BottleScreen(vm: AppViewModel, online: Boolean, bottleId: String, onBack: ()
             )
         },
         floatingActionButton = {
-            if (online && bottle != null) ExtendedFloatingActionButton(onClick = { onNewTasting(bottleId) },
+            if (bottle != null) ExtendedFloatingActionButton(onClick = { onNewTasting(bottleId) },
                 icon = { Icon(Icons.Filled.Add, null) }, text = { Text(stringResource(R.string.taste_again)) })
         },
     ) { padding ->
@@ -77,7 +77,7 @@ fun BottleScreen(vm: AppViewModel, online: Boolean, bottleId: String, onBack: ()
             bottle?.let { b ->
                 item {
                     Row(verticalAlignment = Alignment.Top) {
-                        LabelPhoto(b.labelPhotoUrl, 120.dp)
+                        LabelPhoto(Repository.labelPhoto(b), 120.dp)
                         Column(Modifier.padding(start = 16.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
                             Text(bottleTitle(context, b), style = MaterialTheme.typography.titleLarge)
                             factsLine(context, b).takeIf { it.isNotEmpty() }?.let { Text(it) }
@@ -95,7 +95,7 @@ fun BottleScreen(vm: AppViewModel, online: Boolean, bottleId: String, onBack: ()
             if (tastings.isEmpty()) item { Text(stringResource(R.string.no_tastings_bottle), color = MaterialTheme.colorScheme.onSurfaceVariant) }
             items(tastings, key = { it.id }) { t ->
                 TastingCard(t, groupName = t.groupName ?: vm.groupName(t.groupId),
-                    canDelete = online && t.userId == me, onDelete = { toDelete = t })
+                    canDelete = t.userId == me, onDelete = { toDelete = t })
             }
             item { ErrorText(error) }
         }

@@ -62,6 +62,19 @@ class Api(
     suspend fun putJpeg(path: String, jpeg: ByteArray): ApiResponse =
         call("PUT", path, emptyMap(), jpeg.toRequestBody("image/jpeg".toMediaType()), null, mapOf("X-Content-SHA256" to sha256(jpeg)))
 
+    /**
+     * A photo file through its signed link (`GET /files/{id}?exp=…&sig=…`, docs/spec/02-api.md §7): no token, the
+     * signature is the right to read it. Only links of this API are followed.
+     */
+    suspend fun download(url: String): ByteArray = withContext(Dispatchers.IO) {
+        require(url.startsWith(base.substringBefore("/v1/").trimEnd('/') + "/")) { "not an API link" }
+        val request = Request.Builder().url(url).header("X-Client", client).build()
+        http.newCall(request).execute().use { response ->
+            if (!response.isSuccessful) answer(response)
+            response.body.bytes()
+        }
+    }
+
     private suspend fun call(
         method: String,
         path: String,
