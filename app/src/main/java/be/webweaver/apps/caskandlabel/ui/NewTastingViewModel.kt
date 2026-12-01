@@ -122,7 +122,12 @@ class NewTastingViewModel(app: Application) : AndroidViewModel(app) {
     fun setPhoto(uri: Uri) {
         processingPhoto = true
         viewModelScope.launch {
-            labelJpeg = withContext(Dispatchers.IO) { runCatching { Photos.jpeg(getApplication(), uri) }.getOrNull() }
+            labelJpeg = withContext(Dispatchers.IO) {
+                runCatching { Photos.jpeg(getApplication(), uri) }
+                    .onFailure { if (be.webweaver.apps.caskandlabel.BuildConfig.DEBUG) android.util.Log.w("CaskAndLabel", "photo failed: $uri", it) }
+                    .getOrNull()
+                    .also { if (it == null && be.webweaver.apps.caskandlabel.BuildConfig.DEBUG) android.util.Log.w("CaskAndLabel", "photo gave nothing: $uri") }
+            }
             processingPhoto = false
         }
     }

@@ -237,6 +237,8 @@ class Setup:
             "FILES_SIGNING_KEY": secrets.token_hex(32),
             "email.SMTPHost": "",
             "email.SMTPPort": "587",
+            # The template's dev value is empty (Mailpit has no TLS); on the host: STARTTLS.
+            "email.SMTPCrypto": "tls",
         }
         lines = []
         for line in template.splitlines():

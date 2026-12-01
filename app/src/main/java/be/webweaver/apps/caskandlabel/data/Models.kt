@@ -1,39 +1,81 @@
 package be.webweaver.apps.caskandlabel.data
 
-import kotlinx.serialization.SerialName
 import kotlinx.serialization.Serializable
+import kotlinx.serialization.json.JsonObject
 
-// Rows of the shared Supabase schema (iOS repo: supabase/migrations). Column names are the contract with the
-// iOS app; vocabulary values (kind, cask types, flavour profile) use the exact strings of `core.Vocabulary`.
+// The JSON of the Cask & Label API (docs/spec/02-api.md): camelCase names, ISO 8601 times with milliseconds, UUIDs.
+// Vocabulary values (kind, cask types, flavour profile) use the exact strings of `core.Vocabulary`.
 
 @Serializable
-data class ProfileRow(
+data class User(
     val id: String,
-    @SerialName("display_name") val displayName: String,
-    @SerialName("adult_confirmed_at") val adultConfirmedAt: String,
+    val email: String? = null,
+    val verified: Boolean = false,
+    val providers: List<String> = emptyList(),
 )
 
+/** The name group mates see, and when you confirmed being 18+. */
 @Serializable
-data class DisplayName(@SerialName("display_name") val displayName: String)
+data class ProfileRow(
+    val displayName: String,
+    val adultConfirmedAt: String? = null,
+)
 
+/** `GET /me`. */
 @Serializable
-data class GroupName(val name: String)
+data class Me(
+    val user: User,
+    val profile: ProfileRow? = null,
+    val premium: JsonObject? = null,
+)
+
+/** Sign-up and sign-in answer with a session. */
+@Serializable
+data class SessionAnswer(val user: User, val token: String, val expiresAt: String? = null)
 
 @Serializable
 data class GroupMember(
-    @SerialName("user_id") val userId: String,
-    val role: String,
-    @SerialName("profiles") val profile: DisplayName? = null,
+    val userId: String,
+    val displayName: String? = null,
+    val role: String = "member",
+    val joinedAt: String? = null,
 )
 
 @Serializable
 data class GroupSummary(
     val id: String,
     val name: String,
-    @SerialName("group_members") val members: List<GroupMember> = emptyList(),
+    val myRole: String? = null,
+    val members: List<GroupMember> = emptyList(),
+    val tastingStartedAt: String? = null,
+    val tastingEndedAt: String? = null,
+    val isFreeGroup: Boolean = false,
+    val etag: String? = null,
 ) {
-    fun isAdmin(userId: String?): Boolean = members.any { it.userId == userId && it.role == "admin" }
+    fun isAdmin(@Suppress("UNUSED_PARAMETER") userId: String?): Boolean = myRole == "admin"
 }
+
+@Serializable
+data class Invite(val id: String, val code: String, val createdAt: String? = null, val expiresAt: String? = null)
+
+/** A photo's manifest entry with its signed link (valid an hour; null until the file is uploaded). */
+@Serializable
+data class PhotoLink(val sha256: String, val url: String? = null, val urlExpiresAt: String? = null)
+
+@Serializable
+data class Person(val userId: String, val displayName: String? = null)
+
+@Serializable
+data class Holder(val userId: String, val displayName: String? = null, val addedBy: String? = null)
+
+@Serializable
+data class BottlePhoto(
+    val id: String,
+    val kind: String,
+    val text: String? = null,
+    val sha256: String,
+    val url: String? = null,
+)
 
 @Serializable
 data class Bottle(
@@ -44,87 +86,131 @@ data class Bottle(
     val kind: String? = null,
     val country: String? = null,
     val region: String? = null,
-    @SerialName("age_years") val ageYears: Int? = null,
+    val ageYears: Int? = null,
+    val vintage: Int? = null,
     val abv: Double? = null,
-    @SerialName("volume_cl") val volumeCl: Double? = null,
-    @SerialName("cask_types") val caskTypes: List<String> = emptyList(),
-    @SerialName("cask_details") val caskDetails: List<String> = emptyList(),
+    val volumeCl: Double? = null,
+    val caskTypes: List<String> = emptyList(),
+    val caskDetails: List<String> = emptyList(),
     val features: List<String> = emptyList(),
     val peated: Boolean? = null,
-    @SerialName("flavor_profile") val flavorProfile: String? = null,
-    @SerialName("flavor_words") val flavorWords: List<String> = emptyList(),
-    @SerialName("label_photo_path") val labelPhotoPath: String? = null,
+    val flavorProfile: String? = null,
+    val flavorWords: List<String> = emptyList(),
+    val description: String? = null,
     val barcode: String? = null,
+    val labelText: String? = null,
     val place: String? = null,
     val founded: Int? = null,
     val owner: String? = null,
     val website: String? = null,
-    @SerialName("article_url") val articleUrl: String? = null,
+    val articleUrl: String? = null,
     val sources: List<String> = emptyList(),
     val status: String = "pending",
-    @SerialName("created_by") val createdBy: String? = null,
+    val visibility: String = "groups",
+    val createdBy: Person? = null,
+    val holders: List<Holder> = emptyList(),
+    val labelPhoto: PhotoLink? = null,
+    val photos: List<BottlePhoto> = emptyList(),
+) {
+    /** The front label's signed link, if the server has the file. */
+    val labelPhotoUrl: String? get() = labelPhoto?.url
+}
+
+/** A tasting as the API returns it; in a group snapshot it also carries the taster's name and the bottle's. */
+@Serializable
+data class Tasting(
+    val id: String,
+    val bottleId: String,
+    val userId: String,
+    val groupId: String? = null,
+    val scoreHalfSteps: Int,
+    val nose: String? = null,
+    val palate: String? = null,
+    val finish: String? = null,
+    val flavorWords: List<String> = emptyList(),
+    val pricePaidEur: Double? = null,
+    val tastedAt: String,
+    val displayName: String? = null,
 )
 
-/** A new bottle as submitted to the catalogue: always `pending`, created by you. */
+/** `GET /groups/{id}/snapshot` (docs/spec/03-sync.md §5). */
 @Serializable
-data class NewBottle(
+data class Snapshot(val group: GroupSummary, val tastings: List<Tasting> = emptyList(), val bottles: List<Bottle> = emptyList())
+
+/** A tasting as the screens show it: with its bottle, the taster's name and the group's name. */
+data class TastingRow(
     val id: String,
+    val bottleId: String,
+    val userId: String,
+    val groupId: String?,
+    val scoreHalfSteps: Int,
+    val nose: String?,
+    val palate: String?,
+    val finish: String?,
+    val flavorWords: List<String>,
+    val pricePaidEur: Double?,
+    val tastedAt: String,
+    val bottle: Bottle?,
+    val displayName: String?,
+    val groupName: String?,
+)
+
+/** A new tasting as the form makes it; `groupId` null means private. The server sets the owner itself. */
+data class NewTasting(
+    val id: String,
+    val bottleId: String,
+    val userId: String,
+    val groupId: String?,
+    val scoreHalfSteps: Int,
+    val nose: String,
+    val palate: String,
+    val finish: String,
+    val flavorWords: List<String>,
+    val pricePaidEur: Double?,
+    val tastedAt: String,
+)
+
+// Request bodies.
+
+@Serializable
+data class TastingPut(
+    val bottleId: String,
+    val groupId: String?,
+    val scoreHalfSteps: Int,
+    val nose: String?,
+    val palate: String?,
+    val finish: String?,
+    val flavorWords: List<String>,
+    val pricePaidEur: Double?,
+    val tastedAt: String,
+    val editedAt: String,
+)
+
+@Serializable
+data class Sha(val sha256: String)
+
+@Serializable
+data class BottlePut(
     val name: String,
     val brand: String?,
     val distillery: String?,
     val kind: String?,
     val country: String?,
     val region: String?,
-    @SerialName("age_years") val ageYears: Int?,
+    val ageYears: Int?,
     val abv: Double?,
-    @SerialName("volume_cl") val volumeCl: Double?,
-    @SerialName("cask_types") val caskTypes: List<String>,
+    val volumeCl: Double?,
+    val caskTypes: List<String>,
     val features: List<String>,
     val peated: Boolean?,
-    @SerialName("flavor_profile") val flavorProfile: String?,
-    @SerialName("label_photo_path") val labelPhotoPath: String?,
-    val status: String = "pending",
-    @SerialName("created_by") val createdBy: String,
+    val flavorProfile: String?,
+    val visibility: String = "groups",
+    val holders: List<String>,
+    val labelPhoto: Sha?,
+    val photos: List<BottlePhoto> = emptyList(),
+    val editedAt: String,
 )
 
+/** The answer of `PUT /bottles/{id}`: what to upload next ("label", photo ids). */
 @Serializable
-data class NewHolder(
-    @SerialName("bottle_id") val bottleId: String,
-    @SerialName("user_id") val userId: String,
-    @SerialName("added_by") val addedBy: String,
-)
-
-/** A tasting as written; `group_id` null means private and is always sent. */
-@Serializable
-data class NewTasting(
-    val id: String,
-    @SerialName("bottle_id") val bottleId: String,
-    @SerialName("user_id") val userId: String,
-    @SerialName("group_id") val groupId: String?,
-    @SerialName("score_half_steps") val scoreHalfSteps: Int,
-    val nose: String,
-    val palate: String,
-    val finish: String,
-    @SerialName("flavor_words") val flavorWords: List<String>,
-    @SerialName("price_paid_eur") val pricePaidEur: Double?,
-    @SerialName("tasted_at") val tastedAt: String,
-)
-
-/** A tasting as read, with its bottle, taster name and group name (whatever row-level security lets you see). */
-@Serializable
-data class TastingRow(
-    val id: String,
-    @SerialName("bottle_id") val bottleId: String,
-    @SerialName("user_id") val userId: String,
-    @SerialName("group_id") val groupId: String? = null,
-    @SerialName("score_half_steps") val scoreHalfSteps: Int,
-    val nose: String? = null,
-    val palate: String? = null,
-    val finish: String? = null,
-    @SerialName("flavor_words") val flavorWords: List<String> = emptyList(),
-    @SerialName("price_paid_eur") val pricePaidEur: Double? = null,
-    @SerialName("tasted_at") val tastedAt: String,
-    @SerialName("bottles") val bottle: Bottle? = null,
-    @SerialName("profiles") val profile: DisplayName? = null,
-    @SerialName("groups") val group: GroupName? = null,
-)
+data class BottlePutAnswer(val bottle: Bottle, val upload: List<String> = emptyList(), val ignored: List<String> = emptyList())

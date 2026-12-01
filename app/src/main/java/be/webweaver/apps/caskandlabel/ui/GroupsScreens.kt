@@ -217,7 +217,7 @@ fun GroupDetailScreen(
             item { Text(stringResource(R.string.members), style = MaterialTheme.typography.titleMedium) }
             items(group?.members.orEmpty(), key = { it.userId }) { m ->
                 Row(Modifier.fillMaxWidth()) {
-                    Text(m.profile?.displayName ?: "—", Modifier.weight(1f))
+                    Text(m.displayName ?: "—", Modifier.weight(1f))
                     if (m.role == "admin") Text(stringResource(R.string.admin), color = MaterialTheme.colorScheme.onSurfaceVariant)
                 }
             }
@@ -248,7 +248,7 @@ fun GroupDetailScreen(
     invite?.let { code ->
         InviteDialog(group?.name.orEmpty(), code, onDismiss = { invite = null }, onRevoke = {
             invite = null
-            vm.run({ Repository.revokeInvite(code) }, onDone = { error = context.getString(R.string.code_revoked) },
+            vm.run({ Repository.revokeInvite(groupId, code) }, onDone = { error = context.getString(R.string.code_revoked) },
                 onError = { error = it })
         })
     }

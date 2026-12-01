@@ -58,7 +58,7 @@ import be.webweaver.apps.caskandlabel.data.TastingRow
 
 fun TastingRow.toJournal(title: String) = JournalTasting(
     id = id, bottleId = bottleId, bottleTitle = title, userId = userId, groupId = groupId,
-    scoreHalfSteps = scoreHalfSteps, tastedAt = parseInstant(tastedAt), labelPhotoPath = bottle?.labelPhotoPath,
+    scoreHalfSteps = scoreHalfSteps, tastedAt = parseInstant(tastedAt), labelPhotoPath = bottle?.labelPhotoUrl,
     flavorProfile = bottle?.flavorProfile, caskTypes = bottle?.caskTypes.orEmpty(),
 )
 

@@ -66,9 +66,9 @@ fun App(vm: AppViewModel) {
     val plain = Modifier.fillMaxSize().safeDrawingPadding()
     Column(if (state is AppState.Ready) Modifier.fillMaxSize() else plain) {
         when (state) {
-            AppState.NotConfigured -> Centered(stringResource(R.string.not_configured))
             AppState.Loading -> Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) { CircularProgressIndicator() }
-            AppState.SignedOut -> AuthScreen(online)
+            AppState.SignedOut -> AuthScreen(vm, online)
+            AppState.NeedsVerification -> VerifyScreen(vm, online)
             AppState.NeedsProfile -> ProfileSetupScreen(vm)
             is AppState.Ready -> MainScreen(vm, online)
         }

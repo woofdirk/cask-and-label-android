@@ -1,27 +1,28 @@
 # Cask & Label – Android
 
 Native Android companion of the Cask & Label iOS app ("Whisky journal met vrienden"), in Kotlin with Jetpack
-Compose, on the **same Supabase backend** (project `dccuodnhizifzwnnvchb`, Frankfurt). Decision 2026-11-03 in
+Compose, on **our own Cask & Label API** (`server/` in this repo; since 1 Dec 2026, before that Supabase). Decision 2026-11-03 in
 the iOS repo (`wwpilot/cask-and-label`, DECISIONS.md): Dirk builds the Android app in its own repo; spec in
 Dropbox `Woofpilot/other-business-ideas/Cask-and-Label/spec-voor-dirk.md`, section 12.
 
 Package / application id: `be.webweaver.apps.caskandlabel`. Min SDK 26, target 37. Dutch is the default language.
 
-**Moving off Supabase (decided 28–29 Nov 2026):** the app moves to our own PHP/MySQL API at
+**Moved off Supabase (decided 28–29 Nov 2026, Android done 1 Dec):** the app uses our own PHP/MySQL API at
 `https://cask-and-label-api.webweaver.be/v1`. The server code will live in `server/` of this repo and its specs in
 [`docs/spec/`](docs/spec/README.md) (source of truth; copied to Dropbox with `scripts/sync-spec-to-dropbox.sh`).
 Plan: Dropbox `Woofpilot/decisions/2026-11-28-webweaver-api-plan.md`. No new Supabase code in the app.
 
 ## Setup
 
-1. `local.properties` (git-ignored) needs the **publishable key** (starts with `sb_publishable_`), from Erik
-   or the Supabase dashboard → Project Settings → API Keys. Never the secret or service_role key.
+1. Debug builds talk to the **test API** (`https://cask-and-label-api-test.webweaver.be/v1/`), release builds to
+   production. To use the Docker server of `server/` instead (its mails land in Mailpit, `http://localhost:8026`):
 
    ```
-   sdk.dir=/home/disc/Android/Sdk
-   supabase.publishableKey=sb_publishable_…
+   adb reverse tcp:8091 tcp:8091
+   ./gradlew installDebug -Papi.baseUrl=http://localhost:8091/v1/
    ```
-   Without it the app builds but shows a "not configured" screen.
+   or put `api.baseUrl=http://localhost:8091/v1/` in `local.properties` (git-ignored). On the emulator, `10.0.2.2`
+   timed out for the app (not for `adb shell`); `adb reverse` with `localhost` works.
 2. Build: `./gradlew assembleDebug` (APK: `app/build/outputs/apk/debug/app-debug.apk`); tests:
    `./gradlew testDebugUnitTest`. Gradle needs a full JDK; the system Java 21 on this machine is a JRE only, so
    use Android Studio's JDK or the one Gradle downloaded:
@@ -30,8 +31,8 @@ Plan: Dropbox `Woofpilot/decisions/2026-11-28-webweaver-api-plan.md`. No new Sup
 
 ## What is in it (0.1)
 
-Everything is online only (no local database): row-level security on the server decides what you see; the
-app filters only for display.
+Everything is online only (no local database yet; the offline outbox of `docs/spec/03-sync.md` is next): the
+server decides what you see (its visibility layer); the app filters only for display.
 
 - **Account**: create an account / sign in with e-mail + password (≥ 8 chars), session kept on the device;
   first sign-in asks your display name + 18+ confirmation and creates the `profiles` row; rename; sign out.
@@ -43,14 +44,16 @@ app filters only for display.
 - **New tasting**: search bottles you may see (approved, your own, tasted in your groups) or add a new bottle
   (name, brand, distillery, kind, country, region, age, ABV, volume, peated, cask types, features, flavour
   profile suggested with the iOS rule) with an optional label photo (camera or gallery → JPEG ≤ 2000 px,
-  uploaded to `bottle-photos/<user>/<bottle>/front.jpg`); the bottle is `pending` and you become its holder
+  announced with its SHA-256 in `PUT /bottles/{id}`, then uploaded once to `…/label/file`); the bottle is `pending`
+  and you become its holder
   ("Fles van"). Then score 1–10 in half stars, nose/palate/finish, flavour tags, own price, date and time,
   **Delen met: Privé / <groep>**.
 - **Groups**: list with member count, create, join with a 6-character code (typed or QR scan), group screen
   with members, the group's tastings and leave (your tastings become private); admins invite: code + QR
   (`caskandlabel://join/<code>`) + share text, and revoke a code.
-- **Links**: `caskandlabel://join/<code>` opens the join dialog; `caskandlabel://login-callback` completes a
-  mail link.
+- **Links**: `caskandlabel://join/<code>` opens the join dialog.
+- **Account**: a new e-mail account confirms its address with the 8-character code from the mail
+  (`VerifyScreen`). The session token is kept encrypted with an Android Keystore key.
 - **No connection**: a banner, and saving is disabled.
 - **Parity logic** in `core/` with unit tests: `Score` (half steps 2–20, "7,5"), `BottleTitle` (age in the
   title), `Vocabulary` (same lists and flavour-profile rule as `CaskCore`), `InviteCode`, `Journal` (rows per

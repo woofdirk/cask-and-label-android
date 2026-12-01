@@ -29,6 +29,8 @@ FILES_SIGNING_KEY = dev-files-signing-key
 email.protocol = smtp
 email.SMTPHost = mailpit
 email.SMTPPort = 1025
+# Mailpit has no TLS; on the host leave this out (STARTTLS, the default) or set the provider's value.
+email.SMTPCrypto = 
 email.fromEmail = noreply@webweaver.be
 email.fromName = 'Cask & Label'
 

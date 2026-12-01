@@ -6,7 +6,6 @@
     <string name="tab_groups">Groepen</string>
     <string name="tab_settings">Instellingen</string>
 
-    <string name="not_configured">De app is nog niet gekoppeld aan de server. Zet de publishable key van Supabase in local.properties (supabase.publishableKey) en bouw opnieuw.</string>
     <string name="offline_banner">Geen verbinding. Zonder internet kan je niets bekijken of bewaren.</string>
     <string name="error_offline">Geen verbinding met de server. Controleer je internet en probeer opnieuw.</string>
     <string name="error_wrong_login">E-mailadres of wachtwoord klopt niet.</string>
@@ -20,9 +19,14 @@
     <string name="sign_in">Aanmelden</string>
     <string name="create_account">Account maken</string>
     <string name="email">E-mailadres</string>
-    <string name="password_hint">Wachtwoord (minstens 8 tekens)</string>
-    <string name="auth_signup_footer">Je krijgt eventueel een mail om je adres te bevestigen. Daarna meld je je hier aan.</string>
-    <string name="auth_confirm_mail">Bevestig je adres via de mail die we stuurden, en meld je daarna hier aan.</string>
+    <string name="password_hint">Wachtwoord (minstens 10 tekens)</string>
+    <string name="auth_signup_footer">We mailen je een code om je adres te bevestigen.</string>
+    <string name="verify_title">Bevestig je e-mailadres</string>
+    <string name="verify_intro">We stuurden een code naar %1$s. Vul ze hier in. Ze blijft 30 minuten geldig.</string>
+    <string name="verify_code">Code uit de mail</string>
+    <string name="verify_button">Bevestigen</string>
+    <string name="verify_resend">Stuur een nieuwe code</string>
+    <string name="verify_resent">We stuurden een nieuwe code.</string>
     <string name="sign_out">Afmelden</string>
     <string name="sign_out_confirm">Afmelden van Cask &amp; Label?</string>
 

@@ -37,7 +37,7 @@ import be.webweaver.apps.caskandlabel.core.Score
 import be.webweaver.apps.caskandlabel.data.Bottle
 import be.webweaver.apps.caskandlabel.data.Repository
 import coil3.compose.AsyncImage
-import io.github.jan.supabase.exceptions.HttpRequestException
+import be.webweaver.apps.caskandlabel.data.ApiException
 import java.io.IOException
 import java.time.Instant
 import java.time.OffsetDateTime
@@ -69,18 +69,15 @@ fun formatNumber(value: Double): String =
     else String.format(java.util.Locale.getDefault(), "%.1f", value)
 
 /** A readable message for a failed server call, in the app's words where we know the cause. */
-fun errorMessage(context: Context, error: Throwable): String {
-    val text = error.message.orEmpty()
-    return when {
-        error is HttpRequestException || error is IOException || error.cause is IOException ->
-            context.getString(R.string.error_offline)
-        text.contains("invalid login", ignoreCase = true) || text.contains("invalid_credentials", ignoreCase = true) ->
-            context.getString(R.string.error_wrong_login)
-        text.contains("not confirmed", ignoreCase = true) -> context.getString(R.string.error_not_confirmed)
-        text.contains("invalid or expired invite", ignoreCase = true) -> context.getString(R.string.error_unknown_code)
-        text.contains("already registered", ignoreCase = true) -> context.getString(R.string.error_already_registered)
-        else -> context.getString(R.string.error_generic, text.lineSequence().firstOrNull().orEmpty())
+fun errorMessage(context: Context, error: Throwable): String = when {
+    error is IOException || error.cause is IOException -> {
+        // "No connection" hides the cause (no network, TLS, a blocked address…): debug builds log it.
+        if (be.webweaver.apps.caskandlabel.BuildConfig.DEBUG) android.util.Log.w("CaskAndLabel", "network failure", error)
+        context.getString(R.string.error_offline)
     }
+    // The server's text is already in the phone's language (Accept-Language); for wrong fields, the first field's.
+    error is ApiException -> error.fields.values.firstOrNull()?.takeIf { error.code == "invalid_field" } ?: error.message.orEmpty()
+    else -> context.getString(R.string.error_generic, error.message.orEmpty().lineSequence().firstOrNull().orEmpty())
 }
 
 @Composable
@@ -107,11 +104,9 @@ fun StarRow(halfSteps: Int, starSize: Dp = 22.dp) {
     }
 }
 
-/** A label photo from the private bucket (signed URL), or a placeholder. */
+/** A label photo through its signed link (valid an hour; refreshed with the data), or a placeholder. */
 @Composable
-fun LabelPhoto(path: String?, size: Dp, modifier: Modifier = Modifier) {
-    var url by remember(path) { mutableStateOf<String?>(null) }
-    LaunchedEffect(path) { url = path?.let { Repository.photoUrl(it) } }
+fun LabelPhoto(url: String?, size: Dp, modifier: Modifier = Modifier) {
     Box(
         modifier
             .size(size)

@@ -22,7 +22,6 @@ import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
-import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
@@ -35,20 +34,17 @@ import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import be.webweaver.apps.caskandlabel.R
 import be.webweaver.apps.caskandlabel.data.Repository
-import kotlinx.coroutines.launch
 
 /** E-mail and password; "Account maken" or "Aanmelden" (spec: account.md, 0.25). */
 @Composable
-fun AuthScreen(online: Boolean) {
-    val context = LocalContext.current
-    val scope = rememberCoroutineScope()
+fun AuthScreen(vm: AppViewModel, online: Boolean) {
     var signUp by rememberSaveable { mutableStateOf(false) }
     var email by rememberSaveable { mutableStateOf("") }
     var password by rememberSaveable { mutableStateOf("") }
     var busy by rememberSaveable { mutableStateOf(false) }
     var error by rememberSaveable { mutableStateOf<String?>(null) }
-    var info by rememberSaveable { mutableStateOf<String?>(null) }
-    val canSubmit = online && !busy && email.contains("@") && password.length >= 8
+    // The server's minimum (webweaver-api-core: passwordMinLength).
+    val canSubmit = online && !busy && email.contains("@") && password.length >= 10
 
     if (!online) OfflineBanner()
     Column(
@@ -85,31 +81,55 @@ fun AuthScreen(online: Boolean) {
             modifier = Modifier.fillMaxWidth(),
             onClick = {
                 busy = true
-                scope.launch {
-                    try {
-                        if (signUp) {
-                            Repository.signUp(email, password)
-                            // With e-mail confirmation off (temporarily, DECISIONS.md) this already signs you in.
-                            if (Repository.currentUserId == null) {
-                                info = context.getString(R.string.auth_confirm_mail)
-                                signUp = false
-                            }
-                        } else {
-                            Repository.signIn(email, password)
-                        }
-                        error = null
-                    } catch (e: Exception) {
-                        error = errorMessage(context, e)
-                    } finally {
-                        busy = false
-                    }
-                }
+                error = null
+                vm.signIn(email, password, newAccount = signUp) { error = it; busy = false }
             },
         ) { Text(stringResource(if (signUp) R.string.create_account else R.string.sign_in)) }
         if (signUp) Text(stringResource(R.string.auth_signup_footer), style = MaterialTheme.typography.bodySmall)
+        ErrorText(error)
+        if (busy) CircularProgressIndicator(Modifier.align(Alignment.CenterHorizontally))
+    }
+}
+
+/** After making an e-mail account: the code from the confirmation mail (the server refuses data until then). */
+@Composable
+fun VerifyScreen(vm: AppViewModel, online: Boolean) {
+    var code by rememberSaveable { mutableStateOf("") }
+    var busy by rememberSaveable { mutableStateOf(false) }
+    var error by rememberSaveable { mutableStateOf<String?>(null) }
+    var info by rememberSaveable { mutableStateOf<String?>(null) }
+    val context = LocalContext.current
+
+    if (!online) OfflineBanner()
+    Column(
+        Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(24.dp),
+        verticalArrangement = Arrangement.spacedBy(16.dp),
+    ) {
+        Text(stringResource(R.string.verify_title), style = MaterialTheme.typography.headlineMedium)
+        Text(stringResource(R.string.verify_intro, Repository.currentEmail.orEmpty()))
+        OutlinedTextField(
+            value = code, onValueChange = { if (it.length <= 12) code = it.uppercase() }, singleLine = true,
+            label = { Text(stringResource(R.string.verify_code)) },
+            keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Ascii),
+            modifier = Modifier.fillMaxWidth(),
+        )
+        Button(
+            enabled = online && !busy && code.isNotBlank(),
+            modifier = Modifier.fillMaxWidth(),
+            onClick = {
+                busy = true
+                error = null
+                vm.verify(code) { error = it; busy = false }
+            },
+        ) { Text(stringResource(R.string.verify_button)) }
+        TextButton(enabled = online && !busy, onClick = {
+            info = null
+            vm.resendCode(onDone = { info = context.getString(R.string.verify_resent) }, onError = { error = it })
+        }) { Text(stringResource(R.string.verify_resend)) }
         info?.let { Text(it, color = MaterialTheme.colorScheme.primary) }
         ErrorText(error)
         if (busy) CircularProgressIndicator(Modifier.align(Alignment.CenterHorizontally))
+        TextButton(onClick = { vm.signOut() }) { Text(stringResource(R.string.sign_out)) }
     }
 }
 

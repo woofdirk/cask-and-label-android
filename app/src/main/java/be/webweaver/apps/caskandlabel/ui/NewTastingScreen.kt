@@ -138,7 +138,7 @@ private fun ChooseBottle(vm: NewTastingViewModel) {
         LazyColumn(Modifier.fillMaxSize()) {
             items(vm.results, key = { it.id }) { b ->
                 ListItem(
-                    leadingContent = { LabelPhoto(b.labelPhotoPath, 44.dp) },
+                    leadingContent = { LabelPhoto(b.labelPhotoUrl, 44.dp) },
                     headlineContent = { Text(bottleTitle(context, b)) },
                     supportingContent = { Text(listOfNotNull(b.brand, factsLine(context, b).ifEmpty { null }).joinToString(" · ")) },
                     modifier = Modifier.clickable { vm.choose(b) },

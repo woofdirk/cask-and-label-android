@@ -3,14 +3,12 @@ package be.webweaver.apps.caskandlabel.ui
 import android.app.Application
 import androidx.lifecycle.AndroidViewModel
 import androidx.lifecycle.viewModelScope
-import be.webweaver.apps.caskandlabel.data.Backend
+import be.webweaver.apps.caskandlabel.data.ApiException
 import be.webweaver.apps.caskandlabel.data.Connectivity
 import be.webweaver.apps.caskandlabel.data.GroupSummary
 import be.webweaver.apps.caskandlabel.data.ProfileRow
 import be.webweaver.apps.caskandlabel.data.Repository
 import be.webweaver.apps.caskandlabel.data.TastingRow
-import io.github.jan.supabase.auth.auth
-import io.github.jan.supabase.auth.status.SessionStatus
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
@@ -20,16 +18,18 @@ import kotlinx.coroutines.launch
 
 /** Where the app stands: which screen the root shows. */
 sealed interface AppState {
-    data object NotConfigured : AppState
     data object Loading : AppState
     data object SignedOut : AppState
+
+    /** An e-mail account whose address isn't confirmed yet: the server refuses data until the mailed code is in. */
+    data object NeedsVerification : AppState
     data object NeedsProfile : AppState
     data class Ready(val profile: ProfileRow) : AppState
 }
 
 /** Session, profile, groups and visible tastings, shared by all screens; everything comes from the server. */
 class AppViewModel(app: Application) : AndroidViewModel(app) {
-    private val _state = MutableStateFlow<AppState>(if (Backend.isConfigured) AppState.Loading else AppState.NotConfigured)
+    private val _state = MutableStateFlow<AppState>(AppState.Loading)
     val state: StateFlow<AppState> = _state.asStateFlow()
 
     val online: StateFlow<Boolean> = Connectivity.online(app)
@@ -51,19 +51,15 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
     val pendingJoinCode = MutableStateFlow<String?>(null)
 
     init {
-        Backend.client?.let { client ->
-            viewModelScope.launch {
-                client.auth.sessionStatus.collect { status ->
-                    when (status) {
-                        is SessionStatus.Authenticated -> loadProfile()
-                        is SessionStatus.NotAuthenticated -> {
-                            _groups.value = emptyList()
-                            _tastings.value = emptyList()
-                            _state.value = AppState.SignedOut
-                        }
-                        is SessionStatus.Initializing -> _state.value = AppState.Loading
-                        is SessionStatus.RefreshFailure -> if (_state.value == AppState.Loading) loadProfile()
-                    }
+        Repository.init(app)
+        viewModelScope.launch {
+            Repository.signedIn.collect { signedIn ->
+                if (signedIn) {
+                    loadProfile()
+                } else {
+                    _groups.value = emptyList()
+                    _tastings.value = emptyList()
+                    _state.value = AppState.SignedOut
                 }
             }
         }
@@ -71,17 +67,56 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
 
     private suspend fun loadProfile() {
         try {
-            val profile = Repository.myProfile()
-            _state.value = if (profile == null) AppState.NeedsProfile else AppState.Ready(profile)
+            val me = Repository.me()
+            val profile = me.profile
+            _state.value = when {
+                !me.user.verified -> AppState.NeedsVerification
+                profile == null -> AppState.NeedsProfile
+                else -> AppState.Ready(profile)
+            }
             _error.value = null
-            if (profile != null) refresh()
+            if (_state.value is AppState.Ready) refresh()
         } catch (e: Exception) {
+            if (e is ApiException && e.status == 401) return // signed out: signedIn takes care of it
             _error.value = errorMessage(getApplication(), e)
             if (_state.value == AppState.Loading) _state.value = AppState.NeedsProfile
         }
     }
 
     fun retryProfile() { viewModelScope.launch { loadProfile() } }
+
+    /** Sign in, or make the account (then the mailed code is asked). */
+    fun signIn(email: String, password: String, newAccount: Boolean, onError: (String) -> Unit) {
+        viewModelScope.launch {
+            try {
+                if (newAccount) Repository.signUp(email, password) else Repository.signIn(email, password)
+            } catch (e: Exception) {
+                onError(errorMessage(getApplication(), e))
+            }
+        }
+    }
+
+    fun verify(code: String, onError: (String) -> Unit) {
+        viewModelScope.launch {
+            try {
+                Repository.verify(code)
+                loadProfile()
+            } catch (e: Exception) {
+                onError(errorMessage(getApplication(), e))
+            }
+        }
+    }
+
+    fun resendCode(onDone: () -> Unit, onError: (String) -> Unit) {
+        viewModelScope.launch {
+            try {
+                Repository.resendCode()
+                onDone()
+            } catch (e: Exception) {
+                onError(errorMessage(getApplication(), e))
+            }
+        }
+    }
 
     fun createProfile(name: String, onError: (String) -> Unit) {
         viewModelScope.launch {
@@ -109,8 +144,9 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
         viewModelScope.launch {
             _loading.value = true
             try {
-                _groups.value = Repository.groups()
-                _tastings.value = Repository.visibleTastings()
+                val groups = Repository.groups()
+                _groups.value = groups
+                _tastings.value = Repository.visibleTastings(groups)
                 _error.value = null
             } catch (e: Exception) {
                 _error.value = errorMessage(getApplication(), e)
@@ -133,7 +169,7 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
         }
     }
 
-    fun signOut() { viewModelScope.launch { runCatching { Repository.signOut() } } }
+    fun signOut() { viewModelScope.launch { Repository.signOut() } }
 
     fun groupName(id: String?): String? = id?.let { gid -> _groups.value.firstOrNull { it.id == gid }?.name }
 }

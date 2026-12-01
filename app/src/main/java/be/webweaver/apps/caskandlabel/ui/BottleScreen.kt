@@ -77,7 +77,7 @@ fun BottleScreen(vm: AppViewModel, online: Boolean, bottleId: String, onBack: ()
             bottle?.let { b ->
                 item {
                     Row(verticalAlignment = Alignment.Top) {
-                        LabelPhoto(b.labelPhotoPath, 120.dp)
+                        LabelPhoto(b.labelPhotoUrl, 120.dp)
                         Column(Modifier.padding(start = 16.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
                             Text(bottleTitle(context, b), style = MaterialTheme.typography.titleLarge)
                             factsLine(context, b).takeIf { it.isNotEmpty() }?.let { Text(it) }
@@ -94,7 +94,7 @@ fun BottleScreen(vm: AppViewModel, online: Boolean, bottleId: String, onBack: ()
             item { Text(stringResource(R.string.tastings), style = MaterialTheme.typography.titleMedium) }
             if (tastings.isEmpty()) item { Text(stringResource(R.string.no_tastings_bottle), color = MaterialTheme.colorScheme.onSurfaceVariant) }
             items(tastings, key = { it.id }) { t ->
-                TastingCard(t, groupName = t.group?.name ?: vm.groupName(t.groupId),
+                TastingCard(t, groupName = t.groupName ?: vm.groupName(t.groupId),
                     canDelete = online && t.userId == me, onDelete = { toDelete = t })
             }
             item { ErrorText(error) }
@@ -153,7 +153,7 @@ fun TastingCard(t: TastingRow, groupName: String?, canDelete: Boolean, onDelete:
                 Column(Modifier.weight(1f)) {
                     title?.let { Text(it, style = MaterialTheme.typography.titleMedium) }
                     Text(
-                        listOfNotNull(t.profile?.displayName, formatDateTime(parseInstant(t.tastedAt))).joinToString(" · "),
+                        listOfNotNull(t.displayName, formatDateTime(parseInstant(t.tastedAt))).joinToString(" · "),
                         style = MaterialTheme.typography.bodyMedium,
                     )
                     Text(groupName ?: stringResource(R.string.scope_private), style = MaterialTheme.typography.labelMedium,

@@ -6,14 +6,17 @@ plugins {
     alias(libs.plugins.kotlin.serialization)
 }
 
-// Public project values; the publishable key comes from local.properties (git ignores it), like
-// Secrets.xcconfig in the iOS app. Without a key the app shows a "not configured" screen.
+// The Cask & Label API (docs/spec/02-api.md): debug builds talk to the test copy, release builds to production.
+// local.properties (git ignores it) may point debug builds elsewhere, e.g. the Docker server on this machine:
+//   api.baseUrl=http://localhost:8091/v1/      (with: adb reverse tcp:8091 tcp:8091)
 val localProperties = Properties().apply {
     val file = rootProject.file("local.properties")
     if (file.exists()) file.inputStream().use { load(it) }
 }
-val supabaseProjectRef = localProperties.getProperty("supabase.projectRef") ?: "dccuodnhizifzwnnvchb"
-val supabasePublishableKey = localProperties.getProperty("supabase.publishableKey") ?: ""
+val testApi = "https://cask-and-label-api-test.webweaver.be/v1/"
+val productionApi = "https://cask-and-label-api.webweaver.be/v1/"
+// or, for one build:  ./gradlew installDebug -Papi.baseUrl=http://localhost:8091/v1/
+val debugApi = (project.findProperty("api.baseUrl") as String?) ?: localProperties.getProperty("api.baseUrl") ?: testApi
 
 android {
     namespace = "be.webweaver.apps.caskandlabel"
@@ -27,12 +30,14 @@ android {
         targetSdk = 37
         versionCode = 1
         versionName = "0.1"
-        buildConfigField("String", "SUPABASE_URL", "\"https://$supabaseProjectRef.supabase.co\"")
-        buildConfigField("String", "SUPABASE_PUBLISHABLE_KEY", "\"$supabasePublishableKey\"")
     }
 
     buildTypes {
+        debug {
+            buildConfigField("String", "API_BASE_URL", "\"$debugApi\"")
+        }
         release {
+            buildConfigField("String", "API_BASE_URL", "\"$productionApi\"")
             optimization {
                 enable = false
             }
@@ -61,15 +66,12 @@ dependencies {
     implementation(libs.compose.material3)
     implementation(libs.compose.material.icons)
     debugImplementation(libs.compose.ui.tooling)
-    implementation(platform(libs.supabase.bom))
-    implementation(libs.supabase.auth)
-    implementation(libs.supabase.postgrest)
-    implementation(libs.supabase.storage)
-    implementation(libs.ktor.client.okhttp)
+    implementation(libs.okhttp)
     implementation(libs.kotlinx.serialization.json)
     implementation(libs.coil.compose)
     implementation(libs.coil.network.okhttp)
     implementation(libs.zxing.core)
     implementation(libs.zxing.android.embedded)
     testImplementation(libs.junit)
+    testImplementation(libs.okhttp.mockwebserver)
 }
