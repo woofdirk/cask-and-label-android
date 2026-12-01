@@ -29,6 +29,15 @@ Plan: Dropbox `Woofpilot/decisions/2026-11-28-webweaver-api-plan.md`. No new Sup
    `JAVA_HOME=~/.gradle/jdks/eclipse_adoptium-25-amd64-linux.2 ./gradlew assembleDebug`.
 3. Deploy: `cd ~/AndroidStudioProjects/cask-and-label-android && JAVA_HOME=~/.gradle/jdks/eclipse_adoptium-25-amd64-linux.2 ./gradlew installDebug`
 
+## Moving your own data from Supabase (one-off)
+
+1. `python3 scripts/export-supabase.py`: signs in to Supabase as you (password not shown), reads only, and saves your
+   profile, tastings, bottles and photo files in `~/cask-and-label-export/<date-time>/` (outside the repo).
+2. Make the new account in the app and confirm its address.
+3. `python3 scripts/import-to-api.py <that folder> --target test --dry-run`, then without `--dry-run`: same ids, your
+   tastings private, photos sent once; safe to run again (later also `--target prod`). Others' bottles and tasting
+   photos are listed, not imported.
+
 ## What is in it (0.1)
 
 **Offline-first** (`docs/spec/03-sync.md`): the phone keeps a working copy per account (`files/accounts/<id>/`,
